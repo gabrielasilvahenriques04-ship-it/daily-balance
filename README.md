@@ -1,6 +1,6 @@
 # Daily Balance
 
-Etapas concluídas: 1 (visual + ecrã Hoje), 2 (Alimentação), 3 (Treino), 4 (Hábitos, água e leitura), 5 (Desafios de 30 dias e jardim).
+Etapas concluídas: 1 (visual + ecrã Hoje), 2 (Alimentação), 3 (Treino), 4 (Hábitos, água e leitura), 5 (Desafios de 30 dias e jardim), 6 (Estatísticas e cópia de segurança).
 
 ```
 daily-balance/
@@ -15,8 +15,16 @@ daily-balance/
 ├── js/habits.js          Hábitos: personalizados (dias da semana, com tempo), água, leitura; estado de cada dia
 ├── js/seed-plans.js      Os planos de treino iniciais (carregados uma vez por dispositivo)
 ├── js/challenges.js      Desafios de 30 dias e jardim (flores, flores murchas, flor especial)
+├── js/stats.js           Estatísticas (semana/mês), calendário, cópia de segurança, restauro e CSV
 ├── js/training.js        Treino: sessões, planos, biblioteca de exercícios com histórico, evolução de cargas e volume
 ├── js/app.js             Navegação entre separadores e ecrã "Hoje"
 ├── icons/                Ícones para iPhone e Android
 └── tools/build-preview.py Gera uma versão de pré-visualização num só ficheiro
 ```
+
+## Cópia de segurança
+
+Os dados ficam guardados só no telemóvel (IndexedDB). Em **Estatísticas → Cópia de segurança**:
+- **Guardar cópia** cria um ficheiro `.json` com todos os dados; no iPhone escolhe "Guardar em Ficheiros" → iCloud Drive.
+- **Restaurar** lê esse ficheiro e substitui os dados do telemóvel (útil ao trocar de telemóvel).
+- **Exportar resumo diário (CSV)** cria uma tabela por dia para Excel/Numbers.

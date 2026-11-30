@@ -90,7 +90,7 @@ DB.ui = (function () {
   function columns(points, fmt, { highlightLast = true } = {}) {
     if (!points.length) return '<p class="muted">Ainda sem dados.</p>';
     const max = Math.max(...points.map(p => p.value)) || 1;
-    return `<div class="cols" style="--n:${points.length}">${points.map((p, i) => `
+    return `<div class="cols${points.length > 14 ? ' dense' : ''}" style="--n:${points.length}">${points.map((p, i) => `
       <div class="col${highlightLast && i === points.length - 1 ? ' last' : ''}${p.cls ? ' ' + p.cls : ''}">
         <span class="col-val num">${p.value ? fmt(p.value) : ''}</span>
         <div class="col-bar"><span style="height:${Math.max(p.value ? 3 : 0, p.value / max * 100)}%"></span></div>

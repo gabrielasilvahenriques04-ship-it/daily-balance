@@ -118,7 +118,7 @@ DB.habits = (function () {
             <span class="muted">${h.type === 'time' ? `${n0(h.targetMin)} min · ` : 'Fiz / não fiz · '}${esc(daysText(h.days))}</span>
           </button></li>`).join('')}</ul>
       </section>` : ''}
-      ${await monthCalendarHTML()}
+      ${await monthCalendarHTML(calMonth, date)}
       <p class="muted lib-hint">Proteína, água, treino e leitura contam sempre no indicador do ecrã Hoje; os hábitos acima juntam-se a eles nos dias escolhidos.</p>`;
   }
 
@@ -136,7 +136,7 @@ DB.habits = (function () {
     return min;
   }
 
-  async function monthCalendarHTML() {
+  async function monthCalendarHTML(calMonth, sel) {
     const [y, m] = calMonth.split('-').map(Number);
     const daysIn = new Date(y, m, 0).getDate();
     const first = `${calMonth}-01`, today = DB.todayKey(), since = await firstRecordDate();
@@ -161,7 +161,7 @@ DB.habits = (function () {
           ${'<span></span>'.repeat(isoDay(first) - 1)}
           ${cells.map(c => c.n === undefined
             ? `<span class="cal-d ${c.cls}">${c.i}</span>`
-            : `<button type="button" class="cal-d ${c.cls}${c.k === today ? ' today' : ''}${c.k === date ? ' sel' : ''}" data-act="cal-day" data-date="${c.k}"
+            : `<button type="button" class="cal-d ${c.cls}${c.k === today ? ' today' : ''}${c.k === sel ? ' sel' : ''}" data-act="cal-day" data-date="${c.k}"
                 aria-label="${c.i}: ${c.n} de ${c.t} objetivos cumpridos">${c.i}</button>`).join('')}
         </div>
         <p class="cal-legend"><i class="lg c-red"></i>0–1 <i class="lg c-orange"></i>2–3 <i class="lg c-yellow"></i>4 <i class="lg c-green"></i>5+ objetivos cumpridos</p>
@@ -511,6 +511,8 @@ DB.habits = (function () {
 
   /* Abrir diretamente uma secção (usado pelos atalhos do ecrã Hoje) */
   const open = which => { tab = which; date = DB.todayKey(); };
+  /* Abrir um dia concreto na secção Hábitos (usado pelo calendário das Estatísticas) */
+  const openDay = key => { tab = 'habitos'; date = key; calMonth = key.slice(0, 7); };
 
-  return { render, dayStatus, readingDay, open, appliesOn, isoDay, daysText, WEEKDAYS };
+  return { render, dayStatus, readingDay, open, openDay, monthCalendar: monthCalendarHTML, appliesOn, isoDay, daysText, WEEKDAYS };
 })();

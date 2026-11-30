@@ -12,8 +12,7 @@
     alimentacao: { title: 'Alimentação', render: () => DB.food.render(view) },
     treino: { title: 'Treino', render: () => DB.training.render(view) },
     habitos: { title: 'Hábitos', render: () => DB.habits.render(view) },
-    estatisticas: { title: 'Estatísticas', stage: 5,
-      text: 'Evolução semanal e mensal, cumprimento dos objetivos nutricionais, histórico de treinos, água média, consistência da leitura e calendário de hábitos.' },
+    estatisticas: { title: 'Estatísticas', render: () => DB.stats.render(view) },
   };
 
   /* ---------- ECRÃ HOJE (dashboard) ---------- */

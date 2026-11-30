@@ -53,6 +53,7 @@ DB.IDBAdapter = function (name = 'daily-balance', version = 5) {
     remove: (c, id) => tx(c, 'readwrite', s => s.delete(id)),
     all: c => tx(c, 'readonly', s => s.getAll()),
     byDate: (c, date) => tx(c, 'readonly', s => s.index('date').getAll(date)),
+    clear: c => tx(c, 'readwrite', s => s.clear()),
   };
 };
 
@@ -68,6 +69,7 @@ DB.MemoryAdapter = function () {
     async remove(c, id) { data[c].delete(id); },
     async all(c) { return [...data[c].values()].map(v => structuredClone(v)); },
     async byDate(c, date) { return (await this.all(c)).filter(r => r.date === date); },
+    async clear(c) { data[c].clear(); },
   };
 };
 
@@ -87,6 +89,20 @@ DB.store = (function () {
     },
     all: col => adapter.all(col),
     byDate: (col, date) => adapter.byDate(col, date),
+
+    /* Cópia de segurança: todos os dados, tal como estão guardados */
+    async exportAll() {
+      const data = {};
+      for (const c of DB.COLLECTIONS) data[c] = await adapter.all(c);
+      return data;
+    },
+    /* Restaurar: substitui todos os dados pelos da cópia (mantém ids e datas originais) */
+    async replaceAll(data) {
+      for (const c of DB.COLLECTIONS) {
+        await adapter.clear(c);
+        for (const rec of (data[c] || [])) if (rec && rec.id) await adapter.put(c, rec);
+      }
+    },
   };
 })();
 

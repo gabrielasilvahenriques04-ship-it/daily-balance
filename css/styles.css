@@ -403,3 +403,18 @@ a.card.tap:focus-visible { outline: 2px solid var(--brown); outline-offset: 2px;
 .lg.c-red { background: var(--c-red); margin-left: 0; } .lg.c-orange { background: var(--c-orange); }
 .lg.c-yellow { background: var(--c-yellow); } .lg.c-green { background: var(--c-green); }
 .ch-track .mark { width: 12px; height: 12px; margin: -6px 0 0 -6px; }
+
+/* ===== Etapa 6: Estatísticas e cópia de segurança ===== */
+.seg.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.kpi { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: grid; gap: 2px; align-content: start; }
+.kpi > span:first-child { font-size: 13px; color: var(--muted); }
+.kpi b { font-size: 20px; font-weight: 800; letter-spacing: -.01em; }
+.delta { font-size: 12px; color: var(--muted); }
+.delta.up { color: var(--brown); font-weight: 600; }
+.delta.down { color: var(--muted); font-weight: 600; }
+.backup-state { font-size: 15px; font-weight: 600; }
+.backup-state.warn { color: var(--brown); }
+.cols.dense { gap: 2px; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+.cols.dense .col-bar, .cols.dense .col-bar span { border-radius: 3px; }
+.cols.dense .col-lbl { overflow: visible; font-size: 10px; }

@@ -43,3 +43,8 @@
 - Cor de cada dia pelo número de objetivos cumpridos (proteína, água, treino, leitura, hábitos personalizados):
   0–1 vermelho · 2–3 laranja · 4 amarelo · 5 ou mais verde.
 - Dias antes do primeiro registo na app ficam a cinzento.
+
+## Estatísticas e cópia de segurança
+- Calendário colorido nas Estatísticas e no separador Hábitos.
+- Cópia de segurança em ficheiro, guardada no iCloud (partilhar → Guardar em Ficheiros).
+- Médias de alimentação e água calculadas só nos dias com registo.
