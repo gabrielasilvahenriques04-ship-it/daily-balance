@@ -345,3 +345,11 @@ a.card.tap:focus-visible { outline: 2px solid var(--brown); outline-offset: 2px;
 @media (max-width: 370px) {
   .water-main { grid-template-columns: 1fr; justify-items: center; text-align: center; }
 }
+
+/* ===== Planos de treino ===== */
+.seg4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.seg4 button { font-size: 14px; padding: 0 2px; }
+.plan { display: grid; gap: 10px; }
+.target { font-size: 14px; font-weight: 600; color: var(--brown); }
+.order { display: flex; gap: 2px; }
+.x-btn:disabled { opacity: .3; }

@@ -53,13 +53,14 @@ DB.training = (function () {
   /* ---------- Render principal ---------- */
   async function render(el) {
     view = el;
-    const seg = [['sessoes', 'Sessões'], ['exercicios', 'Exercícios'], ['evolucao', 'Evolução']]
+    const seg = [['sessoes', 'Sessões'], ['planos', 'Planos'], ['exercicios', 'Exercícios'], ['evolucao', 'Evolução']]
       .map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${l}</button>`).join('');
     const head = `
       <header class="top"><h1>Treino</h1></header>
-      <div class="seg" role="group" aria-label="Secções">${seg}</div>
+      <div class="seg seg4" role="group" aria-label="Secções">${seg}</div>
       ${DB.persistent ? '' : '<p class="demo-note">Pré-visualização: os dados não ficam guardados depois de fechar.</p>'}`;
-    const body = tab === 'sessoes' ? await sessionsHTML() : tab === 'exercicios' ? libraryHTML() : await evolutionHTML();
+    const body = tab === 'sessoes' ? await sessionsHTML() : tab === 'planos' ? await plansHTML()
+      : tab === 'exercicios' ? libraryHTML() : await evolutionHTML();
     view.innerHTML = head + body;
     view.onclick = onClick;
     if (tab === 'exercicios') await bindLibrary();
@@ -85,10 +86,53 @@ DB.training = (function () {
       <button type="button" class="btn full" data-act="new-session">+ Nova sessão</button>`;
   }
 
-  /* Editor de sessão: nome, duração, exercícios e séries */
-  async function openSession(existing) {
+  /* Escolher exercício da biblioteca (ou criar um novo). Usado nas sessões e nos planos. */
+  function exercisePicker(sh, lib, onPick, onBack) {
+    sh.set(`
+      <h2 class="sheet-title">Escolher exercício</h2>
+      <input class="field" type="search" id="ex-q" placeholder="Procurar exercício" autocomplete="off" aria-label="Procurar exercício">
+      <form id="ex-new" class="inline-new" novalidate>
+        <input class="field" id="ex-new-name" placeholder="Novo exercício (nome)" autocomplete="off" aria-label="Nome do novo exercício">
+        <button type="submit" class="btn">Criar</button>
+      </form>
+      <ul class="pick-list" id="ex-list"></ul>
+      <button type="button" class="btn ghost full" id="ex-back">Voltar</button>`);
+    const q = sh.el.querySelector('#ex-q'), ul = sh.el.querySelector('#ex-list');
+    const draw = () => {
+      const list = byName(lib).filter(e => norm(e.name).includes(norm(q.value.trim())));
+      ul.innerHTML = list.length ? list.map(e => `<li><button type="button" class="pick" data-pick="${esc(e.id)}">
+          <span class="pick-name">${esc(e.name)}</span></button></li>`).join('')
+        : `<li class="empty">${lib.length ? 'Nenhum exercício encontrado. Podes criá-lo acima.' : 'Ainda não tens exercícios. Escreve o nome acima e carrega em “Criar”.'}</li>`;
+    };
+    q.addEventListener('input', () => { sh.el.querySelector('#ex-new-name').value = q.value; draw(); });
+    ul.addEventListener('click', e => {
+      const b = e.target.closest('[data-pick]');
+      if (b) onPick(lib.find(x => x.id === b.dataset.pick));
+    });
+    sh.el.querySelector('#ex-back').addEventListener('click', onBack);
+    sh.el.querySelector('#ex-new').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const name = sh.el.querySelector('#ex-new-name').value.trim();
+      if (!name) return;
+      const dup = lib.find(x => norm(x.name) === norm(name));
+      const ex = dup || await store.save('exercises', { name });
+      if (!dup) lib.push(ex);
+      onPick(ex);
+    });
+    draw();
+  }
+
+  const repsText = t => t.repsMin === t.repsMax ? `${t.repsMin}` : `${t.repsMin}–${t.repsMax}`;
+
+  /* Editor de sessão: nome, duração, exercícios e séries.
+     Se vier de um plano, os exercícios e as séries já vêm preenchidos. */
+  async function openSession(existing, plan) {
     const [lib, all] = await Promise.all([store.all('exercises'), store.all('workouts')]);
-    const st = existing ? structuredClone(existing) : { date, name: '', durationMin: null, exercises: [] };
+    const st = existing ? structuredClone(existing)
+      : plan ? { date, planId: plan.id, name: plan.name, durationMin: null, exercises: plan.items.map(it => ({
+          exerciseId: it.exerciseId, name: it.name, target: { sets: it.sets, repsMin: it.repsMin, repsMax: it.repsMax },
+          sets: Array.from({ length: it.sets }, () => ({ reps: '', kg: '' })) })) }
+      : { date, name: '', durationMin: null, exercises: [] };
     const sh = ui.sheet('');
 
     const exBlock = (ex, i) => {
@@ -97,12 +141,13 @@ DB.training = (function () {
       <div class="ex-block">
         <div class="row-between"><b>${esc(ex.name)}</b>
           <button type="button" class="x-btn" data-w="rm-ex" data-i="${i}" aria-label="Remover ${esc(ex.name)}">✕</button></div>
+        ${ex.target ? `<p class="target">Objetivo: <span class="num">${ex.target.sets} × ${repsText(ex.target)} reps</span></p>` : ''}
         ${last ? `<p class="muted last-time">Última vez (${esc(ui.shortDate(last.date))}): <span class="num">${setsText(last.ex)}</span></p>` : ''}
         <div class="set-grid set-head"><span>Série</span><span>Reps</span><span>kg</span><span></span></div>
         ${ex.sets.map((s, j) => `
           <div class="set-grid">
             <span class="num set-n">${j + 1}</span>
-            <input class="field sm" inputmode="numeric" aria-label="Repetições, série ${j + 1}" data-f="reps" data-i="${i}" data-j="${j}" value="${raw(s.reps)}">
+            <input class="field sm" inputmode="numeric" aria-label="Repetições, série ${j + 1}" data-f="reps" data-i="${i}" data-j="${j}" value="${raw(s.reps)}" ${ex.target ? `placeholder="${repsText(ex.target)}"` : ''}>
             <input class="field sm" inputmode="decimal" aria-label="Peso em kg, série ${j + 1}" data-f="kg" data-i="${i}" data-j="${j}" value="${raw(s.kg)}">
             <button type="button" class="x-btn" data-w="rm-set" data-i="${i}" data-j="${j}" aria-label="Remover série ${j + 1}">✕</button>
           </div>`).join('')}
@@ -122,7 +167,7 @@ DB.training = (function () {
         </div>
         ${st.exercises.map(exBlock).join('')}
         <button type="button" class="add-btn" data-w="add-ex">+ Adicionar exercício</button>
-        <p class="muted small-note">Peso vazio conta como 0 kg (peso corporal).</p>
+        <p class="muted small-note">Peso vazio conta como 0 kg (peso corporal).${st.planId ? ' Exercícios do plano sem séries preenchidas ficam de fora.' : ''}</p>
         <p class="error" id="w-err" hidden></p>
         <div class="sheet-actions">
           ${existing ? '<button type="button" class="btn danger-ghost" data-w="del">Eliminar</button>'
@@ -131,44 +176,8 @@ DB.training = (function () {
         </div>
       </form>`);
 
-    /* Escolher exercício da biblioteca (ou criar um novo) */
-    const drawPicker = () => {
-      sh.set(`
-        <h2 class="sheet-title">Escolher exercício</h2>
-        <input class="field" type="search" id="ex-q" placeholder="Procurar exercício" autocomplete="off" aria-label="Procurar exercício">
-        <form id="ex-new" class="inline-new" novalidate>
-          <input class="field" id="ex-new-name" placeholder="Novo exercício (nome)" autocomplete="off" aria-label="Nome do novo exercício">
-          <button type="submit" class="btn">Criar</button>
-        </form>
-        <ul class="pick-list" id="ex-list"></ul>
-        <button type="button" class="btn ghost full" data-w="back">Voltar</button>`);
-      const q = sh.el.querySelector('#ex-q'), ul = sh.el.querySelector('#ex-list');
-      const draw = () => {
-        const list = byName(lib).filter(e => norm(e.name).includes(norm(q.value.trim())));
-        ul.innerHTML = list.length ? list.map(e => `<li><button type="button" class="pick" data-pick="${esc(e.id)}">
-            <span class="pick-name">${esc(e.name)}</span></button></li>`).join('')
-          : `<li class="empty">${lib.length ? 'Nenhum exercício encontrado. Podes criá-lo acima.' : 'Ainda não tens exercícios. Escreve o nome acima e carrega em “Criar”.'}</li>`;
-      };
-      q.addEventListener('input', () => { sh.el.querySelector('#ex-new-name').value = q.value; draw(); });
-      ul.addEventListener('click', e => {
-        const b = e.target.closest('[data-pick]');
-        if (!b) return;
-        const ex = lib.find(x => x.id === b.dataset.pick);
-        st.exercises.push({ exerciseId: ex.id, name: ex.name, sets: [{ reps: '', kg: '' }] });
-        drawEditor();
-      });
-      sh.el.querySelector('#ex-new').addEventListener('submit', async ev => {
-        ev.preventDefault();
-        const name = sh.el.querySelector('#ex-new-name').value.trim();
-        if (!name) return;
-        const dup = lib.find(x => norm(x.name) === norm(name));
-        const ex = dup || await store.save('exercises', { name });
-        if (!dup) lib.push(ex);
-        st.exercises.push({ exerciseId: ex.id, name: ex.name, sets: [{ reps: '', kg: '' }] });
-        drawEditor();
-      });
-      draw();
-    };
+    const addEx = ex => { st.exercises.push({ exerciseId: ex.id, name: ex.name, sets: [{ reps: '', kg: '' }] }); drawEditor(); };
+    const drawPicker = () => exercisePicker(sh, lib, addEx, drawEditor);
 
     /* Guardar o que é escrito, sem redesenhar (para não perder o teclado) */
     sh.el.addEventListener('input', e => {
@@ -185,7 +194,6 @@ DB.training = (function () {
       const i = Number(b.dataset.i), j = Number(b.dataset.j);
       switch (b.dataset.w) {
         case 'add-ex': return drawPicker();
-        case 'back': return drawEditor();
         case 'rm-ex': st.exercises.splice(i, 1); return drawEditor();
         case 'add-set': {
           const sets = st.exercises[i].sets, prev = sets[sets.length - 1];
@@ -219,14 +227,121 @@ DB.training = (function () {
           if (!(kg >= 0)) return fail(`${ex.name}: o peso tem de ser um número (0 para peso corporal).`);
           sets.push({ reps, kg: Math.round(kg * 100) / 100 });
         }
-        if (!sets.length) return fail(`${ex.name}: regista pelo menos uma série, ou remove o exercício.`);
-        exercises.push({ exerciseId: ex.exerciseId, name: ex.name, sets });
+        if (!sets.length) {
+          if (ex.target) continue;   // exercício do plano não feito hoje: fica de fora
+          return fail(`${ex.name}: regista pelo menos uma série, ou remove o exercício.`);
+        }
+        exercises.push({ exerciseId: ex.exerciseId, name: ex.name, sets, ...(ex.target ? { target: ex.target } : {}) });
       }
       if (!exercises.length && dur === null) return fail('Adiciona pelo menos um exercício ou a duração do treino.');
       await store.save('workouts', { ...st, name: st.name.trim() || 'Treino', durationMin: dur, exercises });
       sh.close(); rerender();
     });
 
+    drawEditor();
+  }
+
+
+  /* ---------- PLANOS (treinos-modelo) ---------- */
+  async function plansHTML() {
+    const plans = (await store.all('plans')).sort((a, b) => a.name.localeCompare(b.name, 'pt'));
+    return `
+      ${plans.length ? plans.map(p => `
+        <section class="card plan">
+          <div class="row-between"><h2>${esc(p.name)}</h2>
+            <button type="button" class="link-btn" data-act="edit-plan" data-id="${esc(p.id)}">Editar</button></div>
+          <ul class="ex-list">${p.items.map(it => `<li><span>${esc(it.name)}</span>
+            <span class="num muted">${it.sets} × ${repsText(it)}</span></li>`).join('')}</ul>
+          <button type="button" class="btn full" data-act="start-plan" data-id="${esc(p.id)}">Começar sessão de hoje</button>
+        </section>`).join('')
+        : '<section class="card"><p class="muted">Ainda não tens planos de treino.</p></section>'}
+      <button type="button" class="btn ghost full" data-act="new-plan">+ Novo plano</button>`;
+  }
+
+  /* Escolher como começar uma sessão: a partir de um plano ou livre */
+  async function chooseSession() {
+    const plans = (await store.all('plans')).sort((a, b) => a.name.localeCompare(b.name, 'pt'));
+    if (!plans.length) return openSession(null);
+    const sh = ui.sheet(`
+      <h2 class="sheet-title">Nova sessão</h2>
+      <p class="muted">Escolhe um plano para já teres os exercícios e as séries preenchidos.</p>
+      <ul class="pick-list">${plans.map(p => `<li><button type="button" class="pick" data-plan="${esc(p.id)}">
+        <span class="pick-name">${esc(p.name)}</span><span class="muted num">${p.items.length} exercícios</span></button></li>`).join('')}</ul>
+      <button type="button" class="btn ghost full" id="free-session">Sessão livre (sem plano)</button>`);
+    sh.el.addEventListener('click', e => {
+      const b = e.target.closest('[data-plan]');
+      if (b) return openSession(null, plans.find(p => p.id === b.dataset.plan));
+      if (e.target.closest('#free-session')) openSession(null);
+    });
+  }
+
+  async function openPlan(existing) {
+    const lib = await store.all('exercises');
+    const st = existing ? structuredClone(existing) : { name: '', items: [] };
+    const sh = ui.sheet('');
+    const drawEditor = () => sh.set(`
+      <h2 class="sheet-title">${existing ? 'Editar plano' : 'Novo plano'}</h2>
+      <form id="p-form" novalidate>
+        <label class="lbl"><span>Nome do plano</span>
+          <input class="field" data-pf="name" autocomplete="off" placeholder="ex.: Pierna A" value="${esc(st.name)}"></label>
+        ${st.items.map((it, i) => `
+          <div class="ex-block">
+            <div class="row-between"><b>${esc(it.name)}</b>
+              <span class="order">
+                <button type="button" class="x-btn" data-p="up" data-i="${i}" aria-label="Subir ${esc(it.name)}" ${i === 0 ? 'disabled' : ''}>↑</button>
+                <button type="button" class="x-btn" data-p="rm" data-i="${i}" aria-label="Remover ${esc(it.name)}">✕</button>
+              </span></div>
+            <div class="grid3">
+              <label class="lbl"><span>Séries</span><input class="field sm" inputmode="numeric" data-pf="sets" data-i="${i}" value="${raw(it.sets)}"></label>
+              <label class="lbl"><span>Reps mín.</span><input class="field sm" inputmode="numeric" data-pf="repsMin" data-i="${i}" value="${raw(it.repsMin)}"></label>
+              <label class="lbl"><span>Reps máx.</span><input class="field sm" inputmode="numeric" data-pf="repsMax" data-i="${i}" value="${raw(it.repsMax)}"></label>
+            </div>
+          </div>`).join('')}
+        <button type="button" class="add-btn" data-p="add">+ Adicionar exercício</button>
+        <p class="error" id="p-err" hidden></p>
+        <div class="sheet-actions">
+          ${existing ? '<button type="button" class="btn danger-ghost" data-p="del">Eliminar</button>' : '<button type="button" class="btn ghost" data-close>Cancelar</button>'}
+          <button type="submit" class="btn">Guardar</button>
+        </div>
+      </form>`);
+    sh.el.addEventListener('input', e => {
+      const f = e.target.dataset.pf;
+      if (!f) return;
+      if (f === 'name') st.name = e.target.value; else st.items[e.target.dataset.i][f] = e.target.value;
+    });
+    sh.el.addEventListener('click', async e => {
+      const b = e.target.closest('[data-p]');
+      if (!b) return;
+      const i = Number(b.dataset.i);
+      switch (b.dataset.p) {
+        case 'add': return exercisePicker(sh, lib, ex => {
+          st.items.push({ exerciseId: ex.id, name: ex.name, sets: 3, repsMin: '', repsMax: '' }); drawEditor(); }, drawEditor);
+        case 'rm': st.items.splice(i, 1); return drawEditor();
+        case 'up': if (i > 0) [st.items[i - 1], st.items[i]] = [st.items[i], st.items[i - 1]]; return drawEditor();
+        case 'del':
+          if (await ui.confirm('Eliminar plano?', `“${existing.name}” será eliminado. As sessões já feitas mantêm-se.`)) {
+            await store.remove('plans', existing.id); rerender();
+          }
+      }
+    });
+    sh.el.addEventListener('submit', async e => {
+      if (e.target.id !== 'p-form') return;
+      e.preventDefault();
+      const fail = m => { const er = sh.el.querySelector('#p-err'); er.textContent = m; er.hidden = false; };
+      const name = st.name.trim();
+      if (!name) return fail('Indica o nome do plano.');
+      if (!st.items.length) return fail('Adiciona pelo menos um exercício.');
+      const items = [];
+      for (const it of st.items) {
+        const sets = calc.parse(it.sets), mn = calc.parse(it.repsMin);
+        const mx = String(it.repsMax ?? '').trim() === '' ? mn : calc.parse(it.repsMax);
+        if (!(Number.isInteger(sets) && sets > 0)) return fail(`${it.name}: indica o número de séries.`);
+        if (!(Number.isInteger(mn) && mn > 0 && Number.isInteger(mx) && mx >= mn)) return fail(`${it.name}: indica as repetições (mínimo e máximo).`);
+        items.push({ exerciseId: it.exerciseId, name: it.name, sets, repsMin: mn, repsMax: mx });
+      }
+      await store.save('plans', { ...st, name, items });
+      sh.close(); rerender();
+    });
     drawEditor();
   }
 
@@ -353,7 +468,10 @@ DB.training = (function () {
       case 'prev': date = DB.shiftKey(date, -1); return rerender();
       case 'next': if (date < DB.todayKey()) date = DB.shiftKey(date, 1); return rerender();
       case 'today': date = DB.todayKey(); return rerender();
-      case 'new-session': return openSession(null);
+      case 'new-session': return chooseSession();
+      case 'start-plan': { const pl = await store.get('plans', t.dataset.id); if (pl) openSession(null, pl); return; }
+      case 'new-plan': return openPlan(null);
+      case 'edit-plan': { const pl = await store.get('plans', t.dataset.id); if (pl) openPlan(pl); return; }
       case 'edit-session': { const w = await store.get('workouts', t.dataset.id); if (w) openSession(w); return; }
       case 'new-exercise': return openExercise(null);
       case 'open-exercise': { const x = await store.get('exercises', t.dataset.id); if (x) openExercise(x); return; }

@@ -13,7 +13,8 @@ daily-balance/
 ├── js/ui.js              Componentes visuais: anéis, barras, painéis, confirmações, datas e números em pt-PT
 ├── js/food.js            Alimentação: diário por refeição, biblioteca de alimentos, objetivos
 ├── js/habits.js          Hábitos: personalizados (dias da semana, com tempo), água, leitura; estado de cada dia
-├── js/training.js        Treino: sessões, biblioteca de exercícios com histórico, evolução de cargas e volume
+├── js/seed-plans.js      Os planos de treino iniciais (carregados uma vez por dispositivo)
+├── js/training.js        Treino: sessões, planos, biblioteca de exercícios com histórico, evolução de cargas e volume
 ├── js/app.js             Navegação entre separadores e ecrã "Hoje"
 ├── icons/                Ícones para iPhone e Android
 └── tools/build-preview.py Gera uma versão de pré-visualização num só ficheiro
