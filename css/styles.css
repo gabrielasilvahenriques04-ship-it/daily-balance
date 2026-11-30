@@ -1,0 +1,142 @@
+/* VOICE everyday, calm and personal
+   IDEA a quiet daily notebook: one page per day, read at a glance
+   PICTURE the energy ring with macros, then small rings for water/reading
+   COLOUR beige ground, white-warm cards, brown leads, terracotta supports, dark brown ink
+   TYPE Manrope throughout, contrast by weight
+   LAYOUT single phone column (max 520px), cards stacked, fixed bottom tab bar */
+
+:root {
+  color-scheme: light;
+  --bg: #F8F4EB;
+  --terra: #DAAC8D;
+  --brown: #A85525;
+  --ink: #2B2219;
+  --card: #FFFCF6;
+  --line: #ECE3D3;
+  --track: #EFE6D7;
+  --muted: #6E6152;
+  --radius: 22px;
+  --nav-h: 64px;
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.5 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overflow-x: clip;
+}
+h1, h2, p { margin: 0; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.muted { color: var(--muted); font-size: 14px; }
+b { font-weight: 700; }
+
+.app { max-width: 520px; margin: 0 auto; }
+.view {
+  padding: calc(env(safe-area-inset-top, 0px) + 20px) max(16px, env(safe-area-inset-right, 0px)) calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 28px) max(16px, env(safe-area-inset-left, 0px));
+  display: grid;
+  gap: 14px;
+}
+
+/* Cabeçalho */
+.top { padding: 8px 4px 0; }
+.weekday { color: var(--brown); font-weight: 600; font-size: 15px; }
+.top h1 { font-size: clamp(32px, 9vw, 40px); line-height: 1.05; letter-spacing: -.02em; font-weight: 800; }
+.demo-note { font-size: 13px; color: var(--muted); padding: 0 4px; }
+
+/* Cartões */
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+.card h2 { font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
+.row-between { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.pill { display: inline-block; background: var(--bg); color: var(--brown); font-weight: 700; font-size: 13px; padding: 3px 10px; border-radius: 99px; }
+
+/* Anéis e barras */
+.ring { display: block; width: 100%; height: 100%; }
+.ring-val { transition: stroke-dashoffset .9s cubic-bezier(.2,.7,.2,1); }
+@media (prefers-reduced-motion: no-preference) {
+  .ring-val { animation: ring-in .9s cubic-bezier(.2,.7,.2,1); }
+  @keyframes ring-in { from { stroke-dashoffset: var(--c); } }
+}
+.bar { height: 8px; background: var(--track); border-radius: 99px; overflow: hidden; }
+.bar span { display: block; height: 100%; border-radius: 99px; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; }
+
+/* Energia */
+.energy { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 18px 18px; align-items: center; }
+.energy-ring { position: relative; width: 148px; height: 148px; }
+.ring-label { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+.ring-label .big { font-size: 32px; font-weight: 800; letter-spacing: -.02em; line-height: 1; }
+.ring-label .small { font-size: 13px; color: var(--muted); margin-top: 4px; }
+.energy-side { display: grid; gap: 6px; }
+.label-kcal { font-size: 14px; background: var(--bg); border-radius: 12px; padding: 7px 10px; }
+.label-kcal .num { font-weight: 700; }
+.macros { grid-column: 1 / -1; display: grid; gap: 12px; border-top: 1px solid var(--line); padding-top: 16px; }
+.macro { display: grid; gap: 6px; }
+.macro-head { display: flex; justify-content: space-between; font-size: 15px; font-weight: 600; gap: 10px; }
+.macro-head .num { font-weight: 500; color: var(--muted); }
+.macro-head .num b { color: var(--ink); }
+.macro-foot { font-size: 13px; color: var(--muted); }
+
+/* Proteína */
+.protein { display: grid; gap: 10px; }
+.protein-figure { font-size: 40px; font-weight: 800; letter-spacing: -.02em; line-height: 1; }
+.protein-figure small { font-size: 17px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.protein .bar { height: 12px; }
+
+/* Água e leitura */
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.mini { display: grid; gap: 10px; align-content: start; }
+.mini-ring { position: relative; width: 96px; height: 96px; }
+.ring-center { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 800; font-size: 18px; }
+.mini-value { font-size: 15px; color: var(--muted); }
+.mini-value b { color: var(--ink); font-size: 18px; }
+.book { font-size: 14px; font-weight: 600; line-height: 1.35; }
+
+/* Treino */
+.workout { display: grid; gap: 12px; }
+.workout-name { font-weight: 600; color: var(--brown); }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.stats div { background: var(--bg); border-radius: 14px; padding: 10px 8px; }
+.stats dt { font-size: 13px; color: var(--muted); }
+.stats dd { margin: 2px 0 0; font-weight: 700; font-size: 15px; }
+.ex-list { list-style: none; margin: 0; padding: 0; }
+.ex-list li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 15px; }
+
+/* Hábitos */
+.habits { background: var(--ink); color: var(--bg); border-color: var(--ink); display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 18px; align-items: center; }
+.habits-ring { position: relative; width: 84px; height: 84px; }
+.habit-list { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; }
+.habit-list li { display: flex; align-items: center; gap: 6px; color: rgba(248,244,235,.7); }
+.habit-list i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(248,244,235,.45); }
+.habit-list li.done { color: var(--bg); }
+.habit-list li.done i { background: var(--terra); border-color: var(--terra); }
+
+/* Ecrãs por desenvolver */
+.placeholder { display: grid; gap: 10px; justify-items: start; }
+
+/* Navegação inferior */
+.tabbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+  background: rgba(248,244,235,.94);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid var(--line);
+  padding: 6px max(8px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
+}
+.tabbar ul { max-width: 520px; margin: 0 auto; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.tabbar a {
+  display: grid; justify-items: center; gap: 3px; min-height: 52px; padding-top: 6px;
+  color: var(--muted); text-decoration: none; font-size: 11px; font-weight: 600; letter-spacing: -.01em;
+  border-radius: 14px;
+}
+.tabbar svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tabbar a[aria-current="page"] { color: var(--brown); }
+.tabbar a[aria-current="page"] svg { stroke-width: 2.2; }
+.tabbar a:focus-visible { outline: 2px solid var(--brown); outline-offset: -2px; }
+
+@media (max-width: 370px) {
+  .energy { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+  .energy-side { justify-items: center; }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
