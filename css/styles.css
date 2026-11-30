@@ -140,3 +140,5 @@ b { font-weight: 700; }
   .energy-side { justify-items: center; }
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.habit-list li.rest { color: rgba(248,244,235,.5); }
+.habit-list li.rest i { border-style: dashed; }

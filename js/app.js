@@ -32,19 +32,24 @@
     const share = calc.energyShare(t);
     const waterMl = water.reduce((s, w) => s + w.ml, 0);
     const read = reading.reduce((a, r) => ({ pages: a.pages + (r.pages || 0), minutes: a.minutes + (r.minutes || 0) }), { pages: 0, minutes: 0 });
-    const book = reading.length ? books.find(b => b.id === reading[reading.length - 1].bookId) : null;
-    const readGoal = settings.reading;
-    const readDone = readGoal.unit === 'páginas' ? read.pages : read.minutes;
+    /* Livro atual: o da última leitura de hoje ou, se não houver, o último livro registado */
+    const lastBook = [...books].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))[0] || null;
+    const book = reading.length ? books.find(b => b.id === reading[reading.length - 1].bookId) : lastBook;
+    const readGoal = book && book.goal ? book.goal : null;
+    const readDone = readGoal ? (readGoal.unit === 'minutos' ? read.minutes : read.pages) : 0;
     const w = workouts[0];
     const d = ui.longDate();
 
+    /* Hábitos: um dia sem treino não conta como falha — o treino só entra
+       na contagem quando há um treino registado nesse dia. */
     const habits = [
-      { label: 'Proteína', done: t.protein >= goals.protein },
-      { label: 'Água', done: waterMl >= settings.waterMl },
-      { label: 'Treino', done: workouts.length > 0 },
-      { label: 'Leitura', done: readDone >= readGoal.amount },
+      { label: 'Proteína', done: t.protein >= goals.protein, counts: true },
+      { label: 'Água', done: waterMl >= settings.waterMl, counts: true },
+      { label: w ? 'Treino' : 'Treino · descanso', done: !!w, counts: !!w },
+      { label: 'Leitura', done: !!readGoal && readDone >= readGoal.amount, counts: true },
     ];
-    const doneCount = habits.filter(h => h.done).length;
+    const counted = habits.filter(h => h.counts);
+    const doneCount = counted.filter(h => h.done).length;
 
     const macro = (label, key, color) => `
       <div class="macro">
@@ -67,17 +72,17 @@
 
       <section class="card energy" aria-label="Calorias e macronutrientes">
         <div class="energy-ring">
-          ${ring(t.kcalMacros, kcalGoal, { size: 148, stroke: 12 })}
+          ${ring(t.kcalLabel, kcalGoal, { size: 148, stroke: 12 })}
           <div class="ring-label">
-            <span class="big num">${n0(t.kcalMacros)}</span>
+            <span class="big num">${n0(t.kcalLabel)}</span>
             <span class="small">de ${n0(kcalGoal)} kcal</span>
           </div>
         </div>
         <div class="energy-side">
           <h2>Energia</h2>
-          <p class="muted">Calculada pelos macros</p>
-          <p class="label-kcal"><span class="num">${n0(t.kcalLabel)} kcal</span> segundo os rótulos${t.labelMissing ? ` (${t.labelMissing} sem rótulo)` : ''}</p>
-          <p class="muted">Faltam <b class="num">${n0(Math.max(0, kcalGoal - t.kcalMacros))} kcal</b></p>
+          <p class="muted">Segundo os rótulos${t.labelMissing ? ` (${t.labelMissing} alimento${t.labelMissing > 1 ? 's' : ''} sem rótulo)` : ''}</p>
+          <p class="label-kcal"><span class="num">${n0(t.kcalMacros)} kcal</span> calculadas pelos macros</p>
+          <p class="muted">Faltam <b class="num">${n0(Math.max(0, kcalGoal - t.kcalLabel))} kcal</b></p>
         </div>
         <div class="macros">
           ${macro('Proteína', 'protein', 'var(--brown)')}
@@ -109,11 +114,11 @@
         <section class="card mini" aria-label="Leitura">
           <h2>Leitura</h2>
           <div class="mini-ring">
-            ${ring(readDone, readGoal.amount, { size: 96, stroke: 9, color: 'var(--brown)' })}
-            <span class="ring-center num">${n0(ui.pct(readDone, readGoal.amount) * 100)}%</span>
+            ${ring(readDone, readGoal ? readGoal.amount : 0, { size: 96, stroke: 9, color: 'var(--brown)' })}
+            <span class="ring-center num">${readGoal ? n0(ui.pct(readDone, readGoal.amount) * 100) + '%' : '–'}</span>
           </div>
-          <p class="num mini-value"><b>${n0(readDone)}</b> / ${n0(readGoal.amount)} ${esc(readGoal.unit)}</p>
-          ${book ? `<p class="book">${esc(book.title)}<br><span class="muted">${n0(read.minutes)} min</span></p>` : '<p class="muted">Sem leitura hoje</p>'}
+          ${readGoal ? `<p class="num mini-value"><b>${n0(readDone)}</b> / ${n0(readGoal.amount)} ${esc(readGoal.unit)}</p>` : ''}
+          ${book ? `<p class="book">${esc(book.title)}<br><span class="muted">${reading.length ? `${n0(read.pages)} pág. · ${n0(read.minutes)} min` : 'Sem leitura hoje'}</span></p>` : '<p class="muted">Sem livro registado</p>'}
         </section>
       </div>
 
@@ -133,12 +138,12 @@
 
       <section class="card habits" aria-label="Indicador geral dos hábitos">
         <div class="habits-ring">
-          ${ring(doneCount, habits.length, { size: 84, stroke: 8, color: 'var(--terra)', track: 'rgba(248,244,235,.15)' })}
-          <span class="ring-center num">${doneCount}/${habits.length}</span>
+          ${ring(doneCount, counted.length, { size: 84, stroke: 8, color: 'var(--terra)', track: 'rgba(248,244,235,.15)' })}
+          <span class="ring-center num">${doneCount}/${counted.length}</span>
         </div>
         <div>
           <h2>Hábitos de hoje</h2>
-          <ul class="habit-list">${habits.map(h => `<li class="${h.done ? 'done' : ''}"><i></i>${h.label}</li>`).join('')}</ul>
+          <ul class="habit-list">${habits.map(h => `<li class="${h.done ? 'done' : ''}${h.counts ? '' : ' rest'}"><i></i>${h.label}</li>`).join('')}</ul>
         </div>
       </section>
     `;

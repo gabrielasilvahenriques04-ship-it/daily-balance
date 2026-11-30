@@ -12,7 +12,6 @@ DB.seedDemo = async function () {
     id: 'goals',
     nutrition: { protein: 130, carbs: 200, fat: 65 },
     waterMl: 2000,
-    reading: { amount: 20, unit: 'páginas' },
   });
 
   const foods = {
@@ -56,6 +55,8 @@ DB.seedDemo = async function () {
 
   for (const ml of [250, 500, 250, 500]) await s.save('water', { date: today, ml });
 
-  const book = await s.save('books', { title: 'O Corpo Guarda as Marcas', author: 'Bessel van der Kolk' });
+  /* O objetivo diário de leitura é definido em cada livro: em páginas ou em minutos */
+  const book = await s.save('books', { title: 'O Corpo Guarda as Marcas', author: 'Bessel van der Kolk',
+    goal: { amount: 20, unit: 'páginas' } });
   await s.save('reading', { date: today, bookId: book.id, pages: 14, minutes: 25 });
 };
