@@ -58,6 +58,10 @@ DB.calc = (function () {
   const workoutVolume = w => w.exercises.reduce((s, ex) =>
     s + ex.sets.reduce((a, set) => a + set.reps * set.kg, 0), 0);
   const workoutSets = w => w.exercises.reduce((s, ex) => s + ex.sets.length, 0);
+  const exerciseVolume = ex => ex.sets.reduce((a, set) => a + set.reps * set.kg, 0);
+  const exerciseMaxKg = ex => ex.sets.reduce((a, set) => Math.max(a, set.kg), 0);
+  /* Segunda-feira da semana de uma data (AAAA-MM-DD) */
+  const weekStart = key => { const d = DB.keyToDate(key); return DB.shiftKey(key, -((d.getDay() + 6) % 7)); };
 
   /* Converte texto em número aceitando vírgula decimal (12,5) */
   const parse = v => { const n = parseFloat(String(v ?? '').trim().replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
@@ -66,5 +70,5 @@ DB.calc = (function () {
      sem kcal no rótulo usam-se as calculadas pelos macros, com indicação */
   const mainKcal = t => t.kcalMain;
 
-  return { FACTOR, MEALS, parse, mainKcal, entry, total, energyShare, goalKcal, workoutVolume, workoutSets };
+  return { FACTOR, MEALS, parse, mainKcal, entry, total, energyShare, goalKcal, workoutVolume, workoutSets, exerciseVolume, exerciseMaxKg, weekStart };
 })();

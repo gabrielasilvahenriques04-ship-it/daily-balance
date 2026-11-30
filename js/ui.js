@@ -47,7 +47,7 @@ DB.ui = (function () {
     const el = wrap.querySelector('.sheet');
     const api = {
       el,
-      set(h) { el.innerHTML = `<div class="sheet-grip" aria-hidden="true"></div>${h}`; el.scrollTop = 0; return api; },
+      set(h) { el.innerHTML = `<div class="sheet-grip" aria-hidden="true"></div><button type="button" class="sheet-x" data-close aria-label="Fechar">✕</button>${h}`; el.scrollTop = 0; return api; },
       close(instant) {
         if (current === api) current = null;
         document.body.classList.remove('locked');

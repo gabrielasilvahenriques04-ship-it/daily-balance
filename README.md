@@ -1,6 +1,6 @@
 # Daily Balance
 
-Etapas concluídas: 1 (visual + ecrã Hoje), 2 (Alimentação).
+Etapas concluídas: 1 (visual + ecrã Hoje), 2 (Alimentação), 3 (Treino).
 
 ```
 daily-balance/
@@ -9,9 +9,10 @@ daily-balance/
 ├── sw.js                 Service worker: guarda a app no telemóvel para abrir sem internet
 ├── css/styles.css        Todo o visual (cores, tipografia, cartões, anéis)
 ├── js/storage.js         Camada de dados: IndexedDB no telemóvel; preparada para sincronização na cloud
-├── js/calc.js            Cálculos: macros proporcionais aos gramas, 4/4/9 kcal, % energia, volume de treino
+├── js/calc.js            Cálculos: macros proporcionais aos gramas, 4/4/9 kcal, % energia, volume de treino, semanas
 ├── js/ui.js              Componentes visuais: anéis, barras, painéis, confirmações, datas e números em pt-PT
 ├── js/food.js            Alimentação: diário por refeição, biblioteca de alimentos, objetivos
+├── js/training.js        Treino: sessões, biblioteca de exercícios com histórico, evolução de cargas e volume
 ├── js/app.js             Navegação entre separadores e ecrã "Hoje"
 ├── icons/                Ícones para iPhone e Android
 └── tools/build-preview.py Gera uma versão de pré-visualização num só ficheiro

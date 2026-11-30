@@ -1,0 +1,374 @@
+/* =========================================================
+   TREINO
+   Três áreas: Sessões (registo por dia), Exercícios (a tua
+   biblioteca, com histórico por exercício) e Evolução
+   (cargas e volume ao longo do tempo).
+   Volume = soma de (repetições × peso) de todas as séries.
+   ========================================================= */
+window.DB = window.DB || {};
+
+DB.training = (function () {
+  const { store, calc, ui } = DB;
+  const { n0, n1, esc, inputVal } = ui;
+
+  let date = DB.todayKey();
+  let tab = 'sessoes';        // sessoes | exercicios | evolucao
+  let evoExercise = null;     // exercício escolhido na Evolução
+  let view = null;
+
+  const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const byName = list => [...list].sort((a, b) => a.name.localeCompare(b.name, 'pt'));
+  const fmtKg = v => `${n1(v)} kg`;
+  const setsText = ex => ex.sets.map(s => `${s.reps}×${n1(s.kg)}`).join(' · ');
+  const raw = v => (typeof v === 'string' ? esc(v) : inputVal(v));
+
+  /* Todas as vezes que um exercício foi feito, da mais recente para a mais antiga */
+  function historyOf(exerciseId, workouts) {
+    const out = [];
+    workouts.forEach(w => w.exercises.forEach(ex => {
+      if (ex.exerciseId === exerciseId) out.push({ date: w.date, workout: w, ex });
+    }));
+    return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (a.workout.createdAt < b.workout.createdAt ? 1 : -1)));
+  }
+
+  /* Gráfico de colunas simples (HTML) */
+  function columns(points, fmt) {
+    if (!points.length) return '<p class="muted">Ainda sem dados.</p>';
+    const max = Math.max(...points.map(p => p.value)) || 1;
+    return `<div class="cols" style="--n:${points.length}">${points.map((p, i) => `
+      <div class="col${i === points.length - 1 ? ' last' : ''}">
+        <span class="col-val num">${p.value ? fmt(p.value) : ''}</span>
+        <div class="col-bar"><span style="height:${Math.max(p.value ? 3 : 0, p.value / max * 100)}%"></span></div>
+        <span class="col-lbl">${esc(p.label)}</span>
+      </div>`).join('')}</div>`;
+  }
+
+  /* Cartão-resumo de uma sessão (usado também no ecrã Hoje) */
+  function sessionCard(w, { tappable = true } = {}) {
+    const inner = `
+      <p class="workout-name">${esc(w.name)}</p>
+      <dl class="stats">
+        <div><dt>Duração</dt><dd class="num">${w.durationMin ? n0(w.durationMin) + ' min' : '—'}</dd></div>
+        <div><dt>Exercícios</dt><dd class="num">${w.exercises.length}</dd></div>
+        <div><dt>Séries</dt><dd class="num">${calc.workoutSets(w)}</dd></div>
+        <div><dt>Volume</dt><dd class="num">${n0(calc.workoutVolume(w))} kg</dd></div>
+      </dl>
+      ${w.exercises.length ? `<ul class="ex-list">${w.exercises.map(ex =>
+        `<li><span>${esc(ex.name)}</span><span class="num muted">${setsText(ex)}</span></li>`).join('')}</ul>` : ''}`;
+    return tappable
+      ? `<button type="button" class="card workout session-btn" data-act="edit-session" data-id="${esc(w.id)}">${inner}</button>`
+      : inner;
+  }
+
+  /* ---------- Render principal ---------- */
+  async function render(el) {
+    view = el;
+    const seg = [['sessoes', 'Sessões'], ['exercicios', 'Exercícios'], ['evolucao', 'Evolução']]
+      .map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${l}</button>`).join('');
+    const head = `
+      <header class="top"><h1>Treino</h1></header>
+      <div class="seg" role="group" aria-label="Secções">${seg}</div>
+      ${DB.persistent ? '' : '<p class="demo-note">Pré-visualização: os dados não ficam guardados depois de fechar.</p>'}`;
+    const body = tab === 'sessoes' ? await sessionsHTML() : tab === 'exercicios' ? libraryHTML() : await evolutionHTML();
+    view.innerHTML = head + body;
+    view.onclick = onClick;
+    if (tab === 'exercicios') await bindLibrary();
+    if (tab === 'evolucao') bindEvolution();
+  }
+  const rerender = () => render(view);
+
+  /* ---------- SESSÕES ---------- */
+  async function sessionsHTML() {
+    const sessions = (await store.byDate('workouts', date)).sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
+    const today = DB.todayKey();
+    const d = ui.longDate(DB.keyToDate(date));
+    const title = date === today ? 'Hoje' : date === DB.shiftKey(today, -1) ? 'Ontem' : d.weekday;
+    return `
+      <div class="daynav">
+        <button type="button" class="icon-btn" data-act="prev" aria-label="Dia anterior">‹</button>
+        <div class="daynav-label"><b>${esc(title)}</b><span class="muted">${esc(d.day)}</span></div>
+        <button type="button" class="icon-btn" data-act="next" aria-label="Dia seguinte" ${date >= today ? 'disabled' : ''}>›</button>
+      </div>
+      ${date !== today ? '<button type="button" class="link-btn" data-act="today">Voltar a hoje</button>' : ''}
+      ${sessions.length ? sessions.map(w => sessionCard(w)).join('')
+        : '<section class="card"><p class="muted">Sem treino registado neste dia.</p></section>'}
+      <button type="button" class="btn full" data-act="new-session">+ Nova sessão</button>`;
+  }
+
+  /* Editor de sessão: nome, duração, exercícios e séries */
+  async function openSession(existing) {
+    const [lib, all] = await Promise.all([store.all('exercises'), store.all('workouts')]);
+    const st = existing ? structuredClone(existing) : { date, name: '', durationMin: null, exercises: [] };
+    const sh = ui.sheet('');
+
+    const exBlock = (ex, i) => {
+      const last = historyOf(ex.exerciseId, all).find(h => !existing || h.workout.id !== existing.id);
+      return `
+      <div class="ex-block">
+        <div class="row-between"><b>${esc(ex.name)}</b>
+          <button type="button" class="x-btn" data-w="rm-ex" data-i="${i}" aria-label="Remover ${esc(ex.name)}">✕</button></div>
+        ${last ? `<p class="muted last-time">Última vez (${esc(ui.shortDate(last.date))}): <span class="num">${setsText(last.ex)}</span></p>` : ''}
+        <div class="set-grid set-head"><span>Série</span><span>Reps</span><span>kg</span><span></span></div>
+        ${ex.sets.map((s, j) => `
+          <div class="set-grid">
+            <span class="num set-n">${j + 1}</span>
+            <input class="field sm" inputmode="numeric" aria-label="Repetições, série ${j + 1}" data-f="reps" data-i="${i}" data-j="${j}" value="${raw(s.reps)}">
+            <input class="field sm" inputmode="decimal" aria-label="Peso em kg, série ${j + 1}" data-f="kg" data-i="${i}" data-j="${j}" value="${raw(s.kg)}">
+            <button type="button" class="x-btn" data-w="rm-set" data-i="${i}" data-j="${j}" aria-label="Remover série ${j + 1}">✕</button>
+          </div>`).join('')}
+        <button type="button" class="link-btn" data-w="add-set" data-i="${i}">+ Série</button>
+      </div>`;
+    };
+
+    const drawEditor = () => sh.set(`
+      <h2 class="sheet-title">${existing ? 'Editar sessão' : 'Nova sessão'}</h2>
+      <p class="muted">${esc(ui.longDate(DB.keyToDate(st.date)).day)}</p>
+      <form id="w-form" novalidate>
+        <div class="grid-2-1">
+          <label class="lbl"><span>Nome da sessão</span>
+            <input class="field" data-f="name" autocomplete="off" placeholder="ex.: Treino A" value="${esc(st.name)}"></label>
+          <label class="lbl"><span>Duração (min)</span>
+            <input class="field" data-f="dur" inputmode="numeric" value="${raw(st.durationMin)}"></label>
+        </div>
+        ${st.exercises.map(exBlock).join('')}
+        <button type="button" class="add-btn" data-w="add-ex">+ Adicionar exercício</button>
+        <p class="muted small-note">Peso vazio conta como 0 kg (peso corporal).</p>
+        <p class="error" id="w-err" hidden></p>
+        <div class="sheet-actions">
+          ${existing ? '<button type="button" class="btn danger-ghost" data-w="del">Eliminar</button>'
+            : '<button type="button" class="btn ghost" data-close>Cancelar</button>'}
+          <button type="submit" class="btn">Guardar</button>
+        </div>
+      </form>`);
+
+    /* Escolher exercício da biblioteca (ou criar um novo) */
+    const drawPicker = () => {
+      sh.set(`
+        <h2 class="sheet-title">Escolher exercício</h2>
+        <input class="field" type="search" id="ex-q" placeholder="Procurar exercício" autocomplete="off" aria-label="Procurar exercício">
+        <form id="ex-new" class="inline-new" novalidate>
+          <input class="field" id="ex-new-name" placeholder="Novo exercício (nome)" autocomplete="off" aria-label="Nome do novo exercício">
+          <button type="submit" class="btn">Criar</button>
+        </form>
+        <ul class="pick-list" id="ex-list"></ul>
+        <button type="button" class="btn ghost full" data-w="back">Voltar</button>`);
+      const q = sh.el.querySelector('#ex-q'), ul = sh.el.querySelector('#ex-list');
+      const draw = () => {
+        const list = byName(lib).filter(e => norm(e.name).includes(norm(q.value.trim())));
+        ul.innerHTML = list.length ? list.map(e => `<li><button type="button" class="pick" data-pick="${esc(e.id)}">
+            <span class="pick-name">${esc(e.name)}</span></button></li>`).join('')
+          : `<li class="empty">${lib.length ? 'Nenhum exercício encontrado. Podes criá-lo acima.' : 'Ainda não tens exercícios. Escreve o nome acima e carrega em “Criar”.'}</li>`;
+      };
+      q.addEventListener('input', () => { sh.el.querySelector('#ex-new-name').value = q.value; draw(); });
+      ul.addEventListener('click', e => {
+        const b = e.target.closest('[data-pick]');
+        if (!b) return;
+        const ex = lib.find(x => x.id === b.dataset.pick);
+        st.exercises.push({ exerciseId: ex.id, name: ex.name, sets: [{ reps: '', kg: '' }] });
+        drawEditor();
+      });
+      sh.el.querySelector('#ex-new').addEventListener('submit', async ev => {
+        ev.preventDefault();
+        const name = sh.el.querySelector('#ex-new-name').value.trim();
+        if (!name) return;
+        const dup = lib.find(x => norm(x.name) === norm(name));
+        const ex = dup || await store.save('exercises', { name });
+        if (!dup) lib.push(ex);
+        st.exercises.push({ exerciseId: ex.id, name: ex.name, sets: [{ reps: '', kg: '' }] });
+        drawEditor();
+      });
+      draw();
+    };
+
+    /* Guardar o que é escrito, sem redesenhar (para não perder o teclado) */
+    sh.el.addEventListener('input', e => {
+      const f = e.target.dataset.f;
+      if (!f) return;
+      if (f === 'name') st.name = e.target.value;
+      else if (f === 'dur') st.durationMin = e.target.value;
+      else st.exercises[e.target.dataset.i].sets[e.target.dataset.j][f] = e.target.value;
+    });
+
+    sh.el.addEventListener('click', async e => {
+      const b = e.target.closest('[data-w]');
+      if (!b) return;
+      const i = Number(b.dataset.i), j = Number(b.dataset.j);
+      switch (b.dataset.w) {
+        case 'add-ex': return drawPicker();
+        case 'back': return drawEditor();
+        case 'rm-ex': st.exercises.splice(i, 1); return drawEditor();
+        case 'add-set': {
+          const sets = st.exercises[i].sets, prev = sets[sets.length - 1];
+          sets.push(prev ? { reps: prev.reps, kg: prev.kg } : { reps: '', kg: '' });
+          return drawEditor();
+        }
+        case 'rm-set': st.exercises[i].sets.splice(j, 1); return drawEditor();
+        case 'del':
+          if (await ui.confirm('Eliminar sessão?', `“${existing.name}” será removida deste dia.`)) {
+            await store.remove('workouts', existing.id); rerender();
+          }
+      }
+    });
+
+    sh.el.addEventListener('submit', async e => {
+      if (e.target.id !== 'w-form') return;
+      e.preventDefault();
+      const er = sh.el.querySelector('#w-err');
+      const fail = m => { er.textContent = m; er.hidden = false; er.scrollIntoView({ block: 'nearest' }); };
+      const durRaw = String(st.durationMin ?? '').trim();
+      const dur = durRaw === '' ? null : calc.parse(durRaw);
+      if (dur !== null && !(dur > 0)) return fail('A duração tem de ser um número de minutos maior que zero.');
+      const exercises = [];
+      for (const ex of st.exercises) {
+        const sets = [];
+        for (const s of ex.sets) {
+          const repsRaw = String(s.reps ?? '').trim(), kgRaw = String(s.kg ?? '').trim();
+          if (repsRaw === '' && kgRaw === '') continue;            // série vazia: ignorada
+          const reps = calc.parse(repsRaw), kg = kgRaw === '' ? 0 : calc.parse(kgRaw);
+          if (!(reps > 0) || !Number.isInteger(reps)) return fail(`${ex.name}: as repetições têm de ser um número inteiro maior que zero.`);
+          if (!(kg >= 0)) return fail(`${ex.name}: o peso tem de ser um número (0 para peso corporal).`);
+          sets.push({ reps, kg: Math.round(kg * 100) / 100 });
+        }
+        if (!sets.length) return fail(`${ex.name}: regista pelo menos uma série, ou remove o exercício.`);
+        exercises.push({ exerciseId: ex.exerciseId, name: ex.name, sets });
+      }
+      if (!exercises.length && dur === null) return fail('Adiciona pelo menos um exercício ou a duração do treino.');
+      await store.save('workouts', { ...st, name: st.name.trim() || 'Treino', durationMin: dur, exercises });
+      sh.close(); rerender();
+    });
+
+    drawEditor();
+  }
+
+  /* ---------- EXERCÍCIOS (biblioteca + histórico) ---------- */
+  function libraryHTML() {
+    return `
+      <div class="lib-tools">
+        <input class="field" type="search" id="lib-q" placeholder="Procurar exercício" autocomplete="off" aria-label="Procurar exercício">
+        <button type="button" class="btn" data-act="new-exercise">+ Novo</button>
+      </div>
+      <p class="muted lib-hint">Toca num exercício para ver o histórico, mudar o nome ou eliminar.</p>
+      <ul class="lib-list card" id="lib-list"></ul>`;
+  }
+
+  async function bindLibrary() {
+    const [lib, all] = await Promise.all([store.all('exercises'), store.all('workouts')]);
+    const q = view.querySelector('#lib-q'), ul = view.querySelector('#lib-list');
+    const draw = () => {
+      const list = byName(lib).filter(e => norm(e.name).includes(norm(q.value.trim())));
+      ul.innerHTML = list.length ? list.map(e => {
+        const h = historyOf(e.id, all);
+        const info = h.length ? `${h.length} ${h.length === 1 ? 'sessão' : 'sessões'} · última ${ui.shortDate(h[0].date)} · máx. ${fmtKg(Math.max(...h.map(x => calc.exerciseMaxKg(x.ex))))}` : 'Ainda sem registos';
+        return `<li class="lib-item no-star"><button type="button" class="lib-main" data-act="open-exercise" data-id="${esc(e.id)}">
+          <b>${esc(e.name)}</b><span class="muted num">${esc(info)}</span></button></li>`;
+      }).join('')
+        : `<li class="empty">${lib.length ? 'Nenhum exercício encontrado.' : 'Ainda não tens exercícios. Carrega em “+ Novo” ou cria-os ao registar uma sessão.'}</li>`;
+    };
+    q.addEventListener('input', draw);
+    draw();
+  }
+
+  async function openExercise(ex) {
+    const all = ex ? await store.all('workouts') : [];
+    const h = ex ? historyOf(ex.id, all) : [];
+    const sh = ui.sheet(`
+      <h2 class="sheet-title">${ex ? esc(ex.name) : 'Novo exercício'}</h2>
+      <form id="e-form" novalidate>
+        <label class="lbl"><span>Nome</span><input class="field" id="e-name" autocomplete="off" value="${ex ? esc(ex.name) : ''}"></label>
+        <p class="error" id="e-err" hidden></p>
+        <div class="sheet-actions">
+          ${ex ? '<button type="button" class="btn danger-ghost" id="e-del">Eliminar</button>' : '<button type="button" class="btn ghost" data-close>Cancelar</button>'}
+          <button type="submit" class="btn">Guardar</button>
+        </div>
+      </form>
+      ${ex ? `
+        <h3 class="sub-title">Evolução da carga máxima</h3>
+        ${columns(h.slice(0, 10).reverse().map(x => ({ label: ui.shortDate(x.date).replace(/^\S+\s/, ''), value: calc.exerciseMaxKg(x.ex) })), v => n1(v))}
+        <h3 class="sub-title">Histórico</h3>
+        ${h.length ? `<ul class="hist-list">${h.map(x => `<li>
+            <div class="row-between"><b>${esc(ui.shortDate(x.date))}</b><span class="muted num">volume ${n0(calc.exerciseVolume(x.ex))} kg</span></div>
+            <span class="num">${setsText(x.ex)}</span></li>`).join('')}</ul>`
+          : '<p class="muted">Ainda não registaste este exercício.</p>'}` : ''}`);
+    const $ = s => sh.el.querySelector(s);
+    if (!ex) setTimeout(() => $('#e-name').focus(), 250);
+    $('#e-form').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const name = $('#e-name').value.trim();
+      if (!name) { $('#e-err').textContent = 'Indica o nome do exercício.'; $('#e-err').hidden = false; return; }
+      const lib = await store.all('exercises');
+      if (lib.some(x => x.id !== (ex && ex.id) && norm(x.name) === norm(name))) {
+        $('#e-err').textContent = 'Já existe um exercício com esse nome.'; $('#e-err').hidden = false; return;
+      }
+      await store.save('exercises', { ...(ex || {}), name });
+      sh.close(); rerender();
+    });
+    if (ex) $('#e-del').addEventListener('click', async () => {
+      if (await ui.confirm('Eliminar exercício?', `“${ex.name}” sai da biblioteca. As sessões já registadas mantêm-se no histórico.`)) {
+        await store.remove('exercises', ex.id); rerender();
+      }
+    });
+  }
+
+  /* ---------- EVOLUÇÃO ---------- */
+  async function evolutionHTML() {
+    const [lib, all] = await Promise.all([store.all('exercises'), store.all('workouts')]);
+    // Volume e sessões das últimas 8 semanas
+    const thisWeek = calc.weekStart(DB.todayKey());
+    const weeks = Array.from({ length: 8 }, (_, i) => DB.shiftKey(thisWeek, -7 * (7 - i)));
+    const wk = weeks.map(start => {
+      const end = DB.shiftKey(start, 6);
+      const ws = all.filter(w => w.date >= start && w.date <= end);
+      return { start, sessions: ws.length, volume: ws.reduce((s, w) => s + calc.workoutVolume(w), 0),
+        minutes: ws.reduce((s, w) => s + (w.durationMin || 0), 0) };
+    });
+    const label = k => { const d = DB.keyToDate(k); return `${d.getDate()}/${d.getMonth() + 1}`; };
+    const cur = wk[wk.length - 1];
+
+    const used = byName(lib).filter(e => historyOf(e.id, all).length);
+    if (!used.find(e => e.id === evoExercise)) evoExercise = used.length ? used[0].id : null;
+    const h = evoExercise ? historyOf(evoExercise, all).slice(0, 12).reverse() : [];
+    const pts = f => h.map(x => ({ label: label(x.date), value: f(x.ex) }));
+
+    return `
+      <section class="card evo">
+        <h2>Volume semanal</h2>
+        <p class="muted">Esta semana: <b class="num">${n0(cur.volume)} kg</b> · ${cur.sessions} ${cur.sessions === 1 ? 'sessão' : 'sessões'} · ${n0(cur.minutes)} min</p>
+        ${all.length ? columns(wk.map(w => ({ label: label(w.start), value: w.volume / 1000 })), v => n1(v)) : '<p class="muted">Ainda sem treinos registados.</p>'}
+        ${all.length ? '<p class="muted axis-note">Toneladas (t) por semana, começando à segunda-feira.</p>' : ''}
+      </section>
+      <section class="card evo">
+        <h2>Por exercício</h2>
+        ${used.length ? `
+          <select class="field" id="evo-ex" aria-label="Escolher exercício">${used.map(e =>
+            `<option value="${esc(e.id)}" ${e.id === evoExercise ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select>
+          <h3 class="sub-title">Carga máxima por sessão (kg)</h3>
+          ${columns(pts(calc.exerciseMaxKg), v => n1(v))}
+          <h3 class="sub-title">Volume por sessão (kg)</h3>
+          ${columns(pts(calc.exerciseVolume), v => n0(v))}`
+          : '<p class="muted">Regista sessões para veres a evolução de cada exercício.</p>'}
+      </section>`;
+  }
+
+  function bindEvolution() {
+    const sel = view.querySelector('#evo-ex');
+    if (sel) sel.addEventListener('change', () => { evoExercise = sel.value; rerender(); });
+  }
+
+  /* ---------- Toques ---------- */
+  async function onClick(e) {
+    const t = e.target.closest('[data-tab],[data-act]');
+    if (!t) return;
+    if (t.dataset.tab) { tab = t.dataset.tab; return rerender(); }
+    switch (t.dataset.act) {
+      case 'prev': date = DB.shiftKey(date, -1); return rerender();
+      case 'next': if (date < DB.todayKey()) date = DB.shiftKey(date, 1); return rerender();
+      case 'today': date = DB.todayKey(); return rerender();
+      case 'new-session': return openSession(null);
+      case 'edit-session': { const w = await store.get('workouts', t.dataset.id); if (w) openSession(w); return; }
+      case 'new-exercise': return openExercise(null);
+      case 'open-exercise': { const x = await store.get('exercises', t.dataset.id); if (x) openExercise(x); return; }
+    }
+  }
+
+  return { render, sessionCard };
+})();

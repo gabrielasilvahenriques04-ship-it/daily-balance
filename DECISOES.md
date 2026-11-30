@@ -23,4 +23,4 @@
 - Cada semana concluída cria uma flor num jardim.
 - Quando o desafio falha, aparece uma flor murcha no jardim.
 - O jardim acumula as flores de todos os desafios.
-- Por decidir: se os 2 dias finais (dias 29 e 30) dão alguma flor própria.
+- Concluir os 30 dias dá uma flor especial (resposta "sim"; confirmar na etapa dos desafios).

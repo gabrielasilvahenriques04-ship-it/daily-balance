@@ -10,8 +10,7 @@
   const TABS = {
     hoje: { title: 'Hoje', render: renderToday },
     alimentacao: { title: 'Alimentação', render: () => DB.food.render(view) },
-    treino: { title: 'Treino', stage: 3,
-      text: 'Registo de sessões, exercícios, séries, repetições e peso, duração, histórico por exercício e evolução de cargas e volume.' },
+    treino: { title: 'Treino', render: () => DB.training.render(view) },
     habitos: { title: 'Hábitos', stage: 4,
       text: 'Hidratação (objetivo diário, atalhos de 250, 500 e 750 ml, histórico) e leitura (livro, páginas ou minutos, objetivo e consistência).' },
     estatisticas: { title: 'Estatísticas', stage: 5,
@@ -21,18 +20,20 @@
   /* ---------- ECRÃ HOJE (dashboard) ---------- */
   async function renderToday() {
     const today = DB.todayKey();
-    const [settings, entries] = await Promise.all([store.get('settings', 'goals'), store.byDate('foodEntries', today)]);
+    const [settings, entries, workouts] = await Promise.all([
+      store.get('settings', 'goals'), store.byDate('foodEntries', today), store.byDate('workouts', today)]);
+    workouts.sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
     const goals = settings.nutrition;
     const t = calc.total(entries);
     const d = ui.longDate();
     const proteinLeft = goals.protein - t.protein;
 
-    /* Hábitos: por agora só a proteína tem registo real.
-       Água, treino e leitura entram nas etapas seguintes. */
+    /* Hábitos: água e leitura entram na etapa 4.
+       Dia sem treino não conta como falha (decisão da utilizadora). */
     const habits = [
       { label: 'Proteína', done: t.protein >= goals.protein, counts: true },
       { label: 'Água · em breve', counts: false },
-      { label: 'Treino · em breve', counts: false },
+      { label: workouts.length ? 'Treino' : 'Treino · descanso', done: workouts.length > 0, counts: workouts.length > 0 },
       { label: 'Leitura · em breve', counts: false },
     ];
     const counted = habits.filter(h => h.counts);
@@ -69,7 +70,12 @@
         ${soon('Água', 4, 'Objetivo diário e registo de água.')}
         ${soon('Leitura', 4, 'Livro, páginas ou minutos.')}
       </div>
-      ${soon('Treino do dia', 3, 'Sessões, exercícios, séries, repetições e peso.')}
+      <section class="card workout" aria-label="Treino do dia">
+        <h2>Treino do dia</h2>
+        ${workouts.length ? workouts.map(w => DB.training.sessionCard(w, { tappable: false })).join('<hr class="sep">')
+          : '<p class="muted">Ainda sem treino registado hoje.</p>'}
+        <a class="card-link" href="#treino">${workouts.length ? 'Abrir treino' : 'Registar treino'}</a>
+      </section>
 
       <section class="card habits" aria-label="Indicador geral dos hábitos">
         <div class="habits-ring">
