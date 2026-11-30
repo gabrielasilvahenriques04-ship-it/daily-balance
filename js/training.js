@@ -31,17 +31,7 @@ DB.training = (function () {
     return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (a.workout.createdAt < b.workout.createdAt ? 1 : -1)));
   }
 
-  /* Gráfico de colunas simples (HTML) */
-  function columns(points, fmt) {
-    if (!points.length) return '<p class="muted">Ainda sem dados.</p>';
-    const max = Math.max(...points.map(p => p.value)) || 1;
-    return `<div class="cols" style="--n:${points.length}">${points.map((p, i) => `
-      <div class="col${i === points.length - 1 ? ' last' : ''}">
-        <span class="col-val num">${p.value ? fmt(p.value) : ''}</span>
-        <div class="col-bar"><span style="height:${Math.max(p.value ? 3 : 0, p.value / max * 100)}%"></span></div>
-        <span class="col-lbl">${esc(p.label)}</span>
-      </div>`).join('')}</div>`;
-  }
+  const columns = (pts, fmt) => ui.columns(pts, fmt);
 
   /* Cartão-resumo de uma sessão (usado também no ecrã Hoje) */
   function sessionCard(w, { tappable = true } = {}) {

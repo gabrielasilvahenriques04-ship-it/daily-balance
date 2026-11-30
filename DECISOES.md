@@ -12,6 +12,11 @@
 - Objetivo de leitura definido em cada livro (páginas ou minutos).
 - (Pedido novo) Hábitos personalizados: acrescentar e remover hábitos.
 - Um hábito pode ser só "fiz / não fiz" ou ter um tempo (ex.: 10 minutos de meditação).
+- Hábitos personalizados contam para o indicador geral do ecrã Hoje.
+- Cada hábito personalizado tem os dias da semana escolhidos pela utilizadora.
+- Objetivo inicial de água: 2000 ml (alterável).
+- Leitura cumprida num dia = objetivo atingido em pelo menos um livro.
+- Eliminar um hábito retira-o a partir desse dia; os dias anteriores e os registos mantêm-se.
 
 ## Treino
 - (Pedido novo) Exercícios criados e editados pela utilizadora.

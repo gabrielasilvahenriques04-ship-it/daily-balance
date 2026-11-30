@@ -11,8 +11,7 @@
     hoje: { title: 'Hoje', render: renderToday },
     alimentacao: { title: 'Alimentação', render: () => DB.food.render(view) },
     treino: { title: 'Treino', render: () => DB.training.render(view) },
-    habitos: { title: 'Hábitos', stage: 4,
-      text: 'Hidratação (objetivo diário, atalhos de 250, 500 e 750 ml, histórico) e leitura (livro, páginas ou minutos, objetivo e consistência).' },
+    habitos: { title: 'Hábitos', render: () => DB.habits.render(view) },
     estatisticas: { title: 'Estatísticas', stage: 5,
       text: 'Evolução semanal e mensal, cumprimento dos objetivos nutricionais, histórico de treinos, água média, consistência da leitura e calendário de hábitos.' },
   };
@@ -20,31 +19,17 @@
   /* ---------- ECRÃ HOJE (dashboard) ---------- */
   async function renderToday() {
     const today = DB.todayKey();
-    const [settings, entries, workouts] = await Promise.all([
-      store.get('settings', 'goals'), store.byDate('foodEntries', today), store.byDate('workouts', today)]);
-    workouts.sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
+    /* Estado do dia: proteína, água, treino, leitura e hábitos personalizados */
+    const st = await DB.habits.dayStatus(today);
+    const { t, settings, waterMl } = st;
+    const workouts = [...st.workouts].sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
     const goals = settings.nutrition;
-    const t = calc.total(entries);
     const d = ui.longDate();
     const proteinLeft = goals.protein - t.protein;
 
-    /* Hábitos: água e leitura entram na etapa 4.
-       Dia sem treino não conta como falha (decisão da utilizadora). */
-    const habits = [
-      { label: 'Proteína', done: t.protein >= goals.protein, counts: true },
-      { label: 'Água · em breve', counts: false },
-      { label: workouts.length ? 'Treino' : 'Treino · descanso', done: workouts.length > 0, counts: workouts.length > 0 },
-      { label: 'Leitura · em breve', counts: false },
-    ];
-    const counted = habits.filter(h => h.counts);
-    const doneCount = counted.filter(h => h.done).length;
-
-    const soon = (title, stage, text) => `
-      <section class="card mini soon" aria-label="${title}">
-        <h2>${title}</h2>
-        <p class="muted">${text}</p>
-        <span class="pill">Etapa ${stage}</span>
-      </section>`;
+    // Leitura: o livro lido mais recentemente hoje
+    const rb = st.reading.byBook.sort((a, b) =>
+      (a.entries[a.entries.length - 1].createdAt < b.entries[b.entries.length - 1].createdAt ? 1 : -1))[0];
 
     view.onclick = null;
     view.innerHTML = `
@@ -67,8 +52,24 @@
       </section>
 
       <div class="grid2">
-        ${soon('Água', 4, 'Objetivo diário e registo de água.')}
-        ${soon('Leitura', 4, 'Livro, páginas ou minutos.')}
+        <a class="card mini tap" href="#habitos" data-open="agua" aria-label="Água">
+          <h2>Água</h2>
+          <div class="mini-ring">
+            ${ring(waterMl, settings.waterMl, { size: 96, stroke: 9, color: 'var(--terra)' })}
+            <span class="ring-center num">${n0(ui.pct(waterMl, settings.waterMl) * 100)}%</span>
+          </div>
+          <p class="num mini-value"><b>${n1(waterMl / 1000)}</b> / ${n1(settings.waterMl / 1000)} L</p>
+        </a>
+        <a class="card mini tap" href="#habitos" data-open="leitura" aria-label="Leitura">
+          <h2>Leitura</h2>
+          <div class="mini-ring">
+            ${ring(rb ? rb.amount : 0, rb ? rb.book.goal.amount : 1, { size: 96, stroke: 9, color: 'var(--brown)' })}
+            <span class="ring-center num">${rb ? n0(ui.pct(rb.amount, rb.book.goal.amount) * 100) + '%' : '–'}</span>
+          </div>
+          ${rb ? `<p class="num mini-value"><b>${n0(rb.amount)}</b> / ${n0(rb.book.goal.amount)} ${esc(rb.book.goal.unit)}</p>
+            <p class="book">${esc(rb.book.title)}</p>`
+            : `<p class="muted">${st.books.length ? 'Sem leitura hoje' : 'Sem livro registado'}</p>`}
+        </a>
       </div>
       <section class="card workout" aria-label="Treino do dia">
         <h2>Treino do dia</h2>
@@ -79,12 +80,12 @@
 
       <section class="card habits" aria-label="Indicador geral dos hábitos">
         <div class="habits-ring">
-          ${ring(doneCount, counted.length, { size: 84, stroke: 8, color: 'var(--terra)', track: 'rgba(248,244,235,.15)' })}
-          <span class="ring-center num">${doneCount}/${counted.length}</span>
+          ${ring(st.done, st.total, { size: 84, stroke: 8, color: 'var(--terra)', track: 'rgba(248,244,235,.15)' })}
+          <span class="ring-center num">${st.done}/${st.total}</span>
         </div>
         <div>
           <h2>Hábitos de hoje</h2>
-          <ul class="habit-list">${habits.map(h => `<li class="${h.done ? 'done' : ''}${h.counts ? '' : ' rest'}"><i></i>${h.label}</li>`).join('')}</ul>
+          <ul class="habit-list">${st.items.map(h => `<li class="${h.done ? 'done' : ''}${h.counts ? '' : ' rest'}"><i></i>${h.label}</li>`).join('')}</ul>
         </div>
       </section>
     `;
@@ -111,6 +112,10 @@
     (tab.render ? tab.render() : Promise.resolve(renderPlaceholder(tab))).then(() => window.scrollTo(0, 0));
   }
 
+  document.addEventListener('click', e => {
+    const a = e.target.closest('[data-open]');
+    if (a) DB.habits.open(a.dataset.open);
+  }, true);
   window.addEventListener('hashchange', route);
   DB.init().then(route);
 

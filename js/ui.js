@@ -86,5 +86,33 @@ DB.ui = (function () {
     return d.toLocaleDateString('pt-PT', { weekday: 'short', day: 'numeric', month: 'short' });
   }
 
-  return { n0, n1, esc, pct, ring, bar, longDate, shortDate, inputVal, sheet, confirm };
+  /* Gráfico de colunas simples. points: [{label, value, cls?}] */
+  function columns(points, fmt, { highlightLast = true } = {}) {
+    if (!points.length) return '<p class="muted">Ainda sem dados.</p>';
+    const max = Math.max(...points.map(p => p.value)) || 1;
+    return `<div class="cols" style="--n:${points.length}">${points.map((p, i) => `
+      <div class="col${highlightLast && i === points.length - 1 ? ' last' : ''}${p.cls ? ' ' + p.cls : ''}">
+        <span class="col-val num">${p.value ? fmt(p.value) : ''}</span>
+        <div class="col-bar"><span style="height:${Math.max(p.value ? 3 : 0, p.value / max * 100)}%"></span></div>
+        <span class="col-lbl">${esc(p.label)}</span>
+      </div>`).join('')}</div>`;
+  }
+
+  /* Navegação entre dias (‹ Hoje ›) */
+  function dayNav(date) {
+    const today = DB.todayKey();
+    const d = longDate(DB.keyToDate(date));
+    const title = date === today ? 'Hoje' : date === DB.shiftKey(today, -1) ? 'Ontem' : d.weekday;
+    return `
+      <div class="daynav">
+        <button type="button" class="icon-btn" data-act="prev" aria-label="Dia anterior">‹</button>
+        <div class="daynav-label"><b>${esc(title)}</b><span class="muted">${esc(d.day)}</span></div>
+        <button type="button" class="icon-btn" data-act="next" aria-label="Dia seguinte" ${date >= today ? 'disabled' : ''}>›</button>
+      </div>
+      ${date !== today ? '<button type="button" class="link-btn" data-act="today">Voltar a hoje</button>' : ''}`;
+  }
+
+  const dm = key => { const d = DB.keyToDate(key); return `${d.getDate()}/${d.getMonth() + 1}`; };
+
+  return { n0, n1, esc, pct, ring, bar, longDate, shortDate, inputVal, sheet, confirm, columns, dayNav, dm };
 })();

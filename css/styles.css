@@ -287,3 +287,61 @@ form { display: grid; gap: 14px; }
 .sheet-x { position: absolute; top: 12px; right: max(12px, env(safe-area-inset-right, 0px)); width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--bg); color: var(--muted); font-size: 16px; cursor: pointer; }
 .sheet-x:focus-visible { outline: 2px solid var(--brown); }
 .sheet-title { padding-right: 48px; }
+
+/* ===== Etapa 4: Hábitos, água e leitura ===== */
+a.card.tap { color: inherit; text-decoration: none; }
+a.card.tap:active { transform: scale(.99); }
+a.card.tap:focus-visible { outline: 2px solid var(--brown); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.lib-list.plain { padding: 0; }
+
+/* Lista de hábitos do dia */
+.habit-rows { list-style: none; margin: 8px 0 0; padding: 0; }
+.habit-rows li + li { border-top: 1px solid var(--line); }
+.habit-row { position: relative; width: 100%; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; align-items: center; background: none; border: 0; padding: 12px 0; text-align: left; cursor: pointer; }
+.habit-row:focus-visible { outline: 2px solid var(--brown); outline-offset: 2px; }
+.habit-main { display: grid; gap: 4px; }
+.habit-main b { font-weight: 600; font-size: 16px; }
+.habit-main .muted { font-size: 13px; }
+.tick { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--terra); display: grid; place-items: center; }
+.tick.on { background: var(--brown); border-color: var(--brown); }
+.tick.on::after { content: ""; width: 12px; height: 7px; border: solid var(--bg); border-width: 0 0 2.5px 2.5px; transform: translate(0, -2px) rotate(-45deg); }
+
+/* Escolhas em forma de pastilha */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { min-height: 40px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--line); background: #fff; font-weight: 600; font-size: 14px; cursor: pointer; }
+.chip.day { min-width: 48px; }
+.chip.day[aria-pressed="true"] { background: var(--brown); border-color: var(--brown); color: var(--bg); }
+.chip:focus-visible { outline: 2px solid var(--brown); outline-offset: 2px; }
+.opts { border: 0; padding: 0; margin: 0; display: grid; gap: 4px; }
+.opts legend { font-size: 14px; font-weight: 600; padding: 0; margin-bottom: 6px; }
+.check input[type=radio] { width: 22px; height: 22px; accent-color: var(--brown); }
+
+/* Água */
+.water-main { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 16px 18px; align-items: center; }
+.water-ring { position: relative; width: 148px; height: 148px; }
+.water-side { display: grid; gap: 8px; }
+.water-side .muted { font-size: 15px; }
+.quick { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.quick .btn { padding: 0 6px; font-size: 15px; }
+.water-main .inline-new, .water-main .error { grid-column: 1 / -1; }
+.col.hit .col-bar span { background: var(--brown); }
+
+/* Leitura */
+.read-book { display: grid; gap: 8px; padding: 10px 0; }
+.read-book + .read-book { border-top: 1px solid var(--line); }
+.read-book .row-between b { font-size: 15px; }
+.stats.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.cal-h { text-align: center; font-size: 12px; color: var(--muted); font-weight: 600; }
+.cal-d { aspect-ratio: 1; border-radius: 10px; display: grid; place-items: center; font-size: 13px; font-variant-numeric: tabular-nums; background: var(--track); color: var(--muted); }
+.cal-d.s1 { background: var(--terra); color: var(--ink); }
+.cal-d.s2 { background: var(--brown); color: var(--bg); font-weight: 700; }
+.cal-d.sf { background: transparent; color: var(--line); }
+.cal-d.today { box-shadow: inset 0 0 0 2px var(--ink); }
+.lg { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin: 0 4px 0 8px; vertical-align: 0; }
+.lg.s1 { background: var(--terra); } .lg.s2 { background: var(--brown); margin-left: 0; }
+
+@media (max-width: 370px) {
+  .water-main { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+}

@@ -1,6 +1,6 @@
 # Daily Balance
 
-Etapas concluídas: 1 (visual + ecrã Hoje), 2 (Alimentação), 3 (Treino).
+Etapas concluídas: 1 (visual + ecrã Hoje), 2 (Alimentação), 3 (Treino), 4 (Hábitos, água e leitura).
 
 ```
 daily-balance/
@@ -12,6 +12,7 @@ daily-balance/
 ├── js/calc.js            Cálculos: macros proporcionais aos gramas, 4/4/9 kcal, % energia, volume de treino, semanas
 ├── js/ui.js              Componentes visuais: anéis, barras, painéis, confirmações, datas e números em pt-PT
 ├── js/food.js            Alimentação: diário por refeição, biblioteca de alimentos, objetivos
+├── js/habits.js          Hábitos: personalizados (dias da semana, com tempo), água, leitura; estado de cada dia
 ├── js/training.js        Treino: sessões, biblioteca de exercícios com histórico, evolução de cargas e volume
 ├── js/app.js             Navegação entre separadores e ecrã "Hoje"
 ├── icons/                Ícones para iPhone e Android
