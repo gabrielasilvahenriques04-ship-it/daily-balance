@@ -22,6 +22,8 @@
 - (Pedido novo) Exercícios criados e editados pela utilizadora.
 - Planos de treino (fornecidos pela utilizadora): Pierna A, Torso A (Espalda + brazo), Pierna B, Torso A (Hombro + pecho + brazo), Pierna C.
   Cada plano tem exercícios, séries e repetições-alvo; uma sessão pode começar a partir de um plano.
+- Tipos de atividade: Musculação, Pilates, Hot pilates, Yoga, Natação, Box, Hyrox, Cycling.
+  Musculação regista exercícios e séries; as restantes registam a duração. Todas contam como treino.
 - Exercícios de um plano não feitos numa sessão ficam de fora dessa sessão.
 
 ## Desafios de 30 dias (pedido novo)

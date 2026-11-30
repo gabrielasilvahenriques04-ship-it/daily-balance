@@ -353,3 +353,9 @@ a.card.tap:focus-visible { outline: 2px solid var(--brown); outline-offset: 2px;
 .target { font-size: 14px; font-weight: 600; color: var(--brown); }
 .order { display: flex; gap: 2px; }
 .x-btn:disabled { opacity: .3; }
+
+/* ===== Tipos de atividade ===== */
+.stats.one { grid-template-columns: minmax(0, 1fr); }
+.act-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.act-rows li { display: grid; grid-template-columns: 6.5em minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 15px; }
+.act-name { font-weight: 600; }

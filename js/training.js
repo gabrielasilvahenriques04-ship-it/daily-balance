@@ -33,9 +33,18 @@ DB.training = (function () {
 
   const columns = (pts, fmt) => ui.columns(pts, fmt);
 
+  /* Tipos de atividade. Musculação tem exercícios e séries; as outras registam a duração. */
+  const ACTIVITIES = [['musculacao', 'Musculação'], ['pilates', 'Pilates'], ['hot-pilates', 'Hot pilates'], ['yoga', 'Yoga'],
+    ['natacao', 'Natação'], ['box', 'Box'], ['hyrox', 'Hyrox'], ['cycling', 'Cycling']];
+  const actOf = w => w.activity || 'musculacao';
+  const actLabel = a => (ACTIVITIES.find(x => x[0] === a) || ACTIVITIES[0])[1];
+  const isStrength = w => actOf(w) === 'musculacao';
+
   /* Cartão-resumo de uma sessão (usado também no ecrã Hoje) */
   function sessionCard(w, { tappable = true } = {}) {
-    const inner = `
+    const inner = !isStrength(w) ? `
+      <div class="row-between"><p class="workout-name">${esc(w.name)}</p>${w.name !== actLabel(actOf(w)) ? `<span class="pill">${esc(actLabel(actOf(w)))}</span>` : ''}</div>
+      <dl class="stats one"><div><dt>Duração</dt><dd class="num">${w.durationMin ? n0(w.durationMin) + ' min' : '—'}</dd></div></dl>` : `
       <p class="workout-name">${esc(w.name)}</p>
       <dl class="stats">
         <div><dt>Duração</dt><dd class="num">${w.durationMin ? n0(w.durationMin) + ' min' : '—'}</dd></div>
@@ -126,13 +135,14 @@ DB.training = (function () {
 
   /* Editor de sessão: nome, duração, exercícios e séries.
      Se vier de um plano, os exercícios e as séries já vêm preenchidos. */
-  async function openSession(existing, plan) {
+  async function openSession(existing, plan, activity) {
     const [lib, all] = await Promise.all([store.all('exercises'), store.all('workouts')]);
     const st = existing ? structuredClone(existing)
       : plan ? { date, planId: plan.id, name: plan.name, durationMin: null, exercises: plan.items.map(it => ({
           exerciseId: it.exerciseId, name: it.name, target: { sets: it.sets, repsMin: it.repsMin, repsMax: it.repsMax },
           sets: Array.from({ length: it.sets }, () => ({ reps: '', kg: '' })) })) }
-      : { date, name: '', durationMin: null, exercises: [] };
+      : { date, name: activity && activity !== 'musculacao' ? actLabel(activity) : '', durationMin: null, exercises: [], activity: activity || 'musculacao' };
+    if (!st.activity) st.activity = 'musculacao';
     const sh = ui.sheet('');
 
     const exBlock = (ex, i) => {
@@ -159,15 +169,20 @@ DB.training = (function () {
       <h2 class="sheet-title">${existing ? 'Editar sessão' : 'Nova sessão'}</h2>
       <p class="muted">${esc(ui.longDate(DB.keyToDate(st.date)).day)}</p>
       <form id="w-form" novalidate>
+        ${st.planId ? '' : `<fieldset class="opts"><legend>Tipo de atividade</legend>
+          <div class="chips">${ACTIVITIES.map(([k, l]) =>
+            `<button type="button" class="chip day" data-w="act" data-a="${k}" aria-pressed="${st.activity === k}">${l}</button>`).join('')}</div></fieldset>`}
         <div class="grid-2-1">
           <label class="lbl"><span>Nome da sessão</span>
             <input class="field" data-f="name" autocomplete="off" placeholder="ex.: Treino A" value="${esc(st.name)}"></label>
           <label class="lbl"><span>Duração (min)</span>
             <input class="field" data-f="dur" inputmode="numeric" value="${raw(st.durationMin)}"></label>
         </div>
+        ${st.activity === 'musculacao' ? `
         ${st.exercises.map(exBlock).join('')}
         <button type="button" class="add-btn" data-w="add-ex">+ Adicionar exercício</button>
-        <p class="muted small-note">Peso vazio conta como 0 kg (peso corporal).${st.planId ? ' Exercícios do plano sem séries preenchidas ficam de fora.' : ''}</p>
+        <p class="muted small-note">Peso vazio conta como 0 kg (peso corporal).${st.planId ? ' Exercícios do plano sem séries preenchidas ficam de fora.' : ''}</p>`
+        : '<p class="muted small-note">Para esta atividade basta indicar a duração.</p>'}
         <p class="error" id="w-err" hidden></p>
         <div class="sheet-actions">
           ${existing ? '<button type="button" class="btn danger-ghost" data-w="del">Eliminar</button>'
@@ -194,6 +209,12 @@ DB.training = (function () {
       const i = Number(b.dataset.i), j = Number(b.dataset.j);
       switch (b.dataset.w) {
         case 'add-ex': return drawPicker();
+        case 'act': {
+          const prev = st.activity;
+          st.activity = b.dataset.a;
+          if (!st.name.trim() || st.name.trim() === actLabel(prev)) st.name = st.activity === 'musculacao' ? '' : actLabel(st.activity);
+          return drawEditor();
+        }
         case 'rm-ex': st.exercises.splice(i, 1); return drawEditor();
         case 'add-set': {
           const sets = st.exercises[i].sets, prev = sets[sets.length - 1];
@@ -217,7 +238,7 @@ DB.training = (function () {
       const dur = durRaw === '' ? null : calc.parse(durRaw);
       if (dur !== null && !(dur > 0)) return fail('A duração tem de ser um número de minutos maior que zero.');
       const exercises = [];
-      for (const ex of st.exercises) {
+      for (const ex of (st.activity === 'musculacao' ? st.exercises : [])) {
         const sets = [];
         for (const s of ex.sets) {
           const repsRaw = String(s.reps ?? '').trim(), kgRaw = String(s.kg ?? '').trim();
@@ -232,6 +253,11 @@ DB.training = (function () {
           return fail(`${ex.name}: regista pelo menos uma série, ou remove o exercício.`);
         }
         exercises.push({ exerciseId: ex.exerciseId, name: ex.name, sets, ...(ex.target ? { target: ex.target } : {}) });
+      }
+      if (st.activity !== 'musculacao') {
+        if (dur === null) return fail('Indica a duração da atividade em minutos.');
+        await store.save('workouts', { ...st, name: st.name.trim() || actLabel(st.activity), durationMin: dur, exercises: [] });
+        sh.close(); return rerender();
       }
       if (!exercises.length && dur === null) return fail('Adiciona pelo menos um exercício ou a duração do treino.');
       await store.save('workouts', { ...st, name: st.name.trim() || 'Treino', durationMin: dur, exercises });
@@ -261,17 +287,18 @@ DB.training = (function () {
   /* Escolher como começar uma sessão: a partir de um plano ou livre */
   async function chooseSession() {
     const plans = (await store.all('plans')).sort((a, b) => a.name.localeCompare(b.name, 'pt'));
-    if (!plans.length) return openSession(null);
     const sh = ui.sheet(`
       <h2 class="sheet-title">Nova sessão</h2>
-      <p class="muted">Escolhe um plano para já teres os exercícios e as séries preenchidos.</p>
+      ${plans.length ? `<p class="muted">Musculação a partir de um plano (exercícios e séries já preenchidos):</p>
       <ul class="pick-list">${plans.map(p => `<li><button type="button" class="pick" data-plan="${esc(p.id)}">
-        <span class="pick-name">${esc(p.name)}</span><span class="muted num">${p.items.length} exercícios</span></button></li>`).join('')}</ul>
-      <button type="button" class="btn ghost full" id="free-session">Sessão livre (sem plano)</button>`);
+        <span class="pick-name">${esc(p.name)}</span><span class="muted num">${p.items.length} exercícios</span></button></li>`).join('')}</ul>` : ''}
+      <p class="muted">Ou escolhe o tipo de atividade:</p>
+      <div class="chips">${ACTIVITIES.map(([k, l]) => `<button type="button" class="chip" data-activity="${k}">${k === 'musculacao' ? 'Musculação livre' : l}</button>`).join('')}</div>`);
     sh.el.addEventListener('click', e => {
       const b = e.target.closest('[data-plan]');
       if (b) return openSession(null, plans.find(p => p.id === b.dataset.plan));
-      if (e.target.closest('#free-session')) openSession(null);
+      const a = e.target.closest('[data-activity]');
+      if (a) openSession(null, null, a.dataset.activity);
     });
   }
 
@@ -434,9 +461,26 @@ DB.training = (function () {
     const h = evoExercise ? historyOf(evoExercise, all).slice(0, 12).reverse() : [];
     const pts = f => h.map(x => ({ label: label(x.date), value: f(x.ex) }));
 
+    // Atividades dos últimos 30 dias: sessões e minutos por tipo
+    const from30 = DB.shiftKey(DB.todayKey(), -29);
+    const recent = all.filter(w => w.date >= from30);
+    const acts = ACTIVITIES.map(([k, l]) => {
+      const ws = recent.filter(w => actOf(w) === k);
+      return { label: l, n: ws.length, min: ws.reduce((t, w) => t + (w.durationMin || 0), 0) };
+    }).filter(a => a.n);
+    const maxMin = Math.max(1, ...acts.map(a => a.min));
+
     return `
       <section class="card evo">
-        <h2>Volume semanal</h2>
+        <h2>Atividades · últimos 30 dias</h2>
+        ${acts.length ? `<ul class="act-rows">${acts.map(a => `<li>
+          <span class="act-name">${esc(a.label)}</span>
+          <span class="act-bar">${ui.bar(a.min, maxMin)}</span>
+          <span class="num muted">${a.n} × · ${n0(a.min)} min</span></li>`).join('')}</ul>`
+          : '<p class="muted">Ainda sem sessões nos últimos 30 dias.</p>'}
+      </section>
+      <section class="card evo">
+        <h2>Volume semanal (musculação)</h2>
         <p class="muted">Esta semana: <b class="num">${n0(cur.volume)} kg</b> · ${cur.sessions} ${cur.sessions === 1 ? 'sessão' : 'sessões'} · ${n0(cur.minutes)} min</p>
         ${all.length ? columns(wk.map(w => ({ label: label(w.start), value: w.volume / 1000 })), v => n1(v)) : '<p class="muted">Ainda sem treinos registados.</p>'}
         ${all.length ? '<p class="muted axis-note">Toneladas (t) por semana, começando à segunda-feira.</p>' : ''}
