@@ -34,5 +34,57 @@ DB.ui = (function () {
     return { weekday: wd.charAt(0).toUpperCase() + wd.slice(1), day };
   }
 
-  return { n0, n1, esc, pct, ring, bar, longDate };
+  /* Valor para preencher um campo de texto (vírgula decimal, sem zeros inúteis) */
+  const inputVal = v => (v == null || Number.isNaN(v) ? '' : String(Math.round(v * 100) / 100).replace('.', ','));
+
+  /* Painel que sobe do fundo do ecrã (formulários, escolhas) */
+  let current = null;
+  function sheet(html) {
+    if (current) current.close(true);
+    const wrap = document.createElement('div');
+    wrap.className = 'sheet-wrap';
+    wrap.innerHTML = `<div class="sheet-backdrop" data-close></div><div class="sheet" role="dialog" aria-modal="true"></div>`;
+    const el = wrap.querySelector('.sheet');
+    const api = {
+      el,
+      set(h) { el.innerHTML = `<div class="sheet-grip" aria-hidden="true"></div>${h}`; el.scrollTop = 0; return api; },
+      close(instant) {
+        if (current === api) current = null;
+        document.body.classList.remove('locked');
+        if (instant) return wrap.remove();
+        wrap.classList.add('closing');
+        setTimeout(() => wrap.remove(), 200);
+      },
+    };
+    wrap.addEventListener('click', e => { if (e.target.closest('[data-close]')) api.close(); });
+    document.body.append(wrap);
+    document.body.classList.add('locked');
+    current = api;
+    return api.set(html);
+  }
+
+  /* Pergunta de confirmação (sim/não) */
+  function confirm(title, text, okLabel = 'Eliminar') {
+    return new Promise(resolve => {
+      const sh = sheet(`
+        <h2 class="sheet-title">${esc(title)}</h2>
+        <p class="muted">${esc(text)}</p>
+        <div class="sheet-actions">
+          <button type="button" class="btn ghost" data-no>Cancelar</button>
+          <button type="button" class="btn danger" data-yes>${esc(okLabel)}</button>
+        </div>`);
+      sh.el.addEventListener('click', e => {
+        if (e.target.closest('[data-yes]')) { sh.close(); resolve(true); }
+        else if (e.target.closest('[data-no]')) { sh.close(); resolve(false); }
+      });
+      sh.el.closest('.sheet-wrap').querySelector('.sheet-backdrop').addEventListener('click', () => resolve(false));
+    });
+  }
+
+  function shortDate(key) {
+    const d = DB.keyToDate(key);
+    return d.toLocaleDateString('pt-PT', { weekday: 'short', day: 'numeric', month: 'short' });
+  }
+
+  return { n0, n1, esc, pct, ring, bar, longDate, shortDate, inputVal, sheet, confirm };
 })();

@@ -1,9 +1,9 @@
 /* Service worker: guarda os ficheiros da app no telemóvel para que
    abra rapidamente e funcione sem internet. */
-const VERSION = 'db-v0.1.0';
+const VERSION = 'db-v0.2.0';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/styles.css',
-  './js/storage.js', './js/calc.js', './js/demo-data.js', './js/ui.js', './js/app.js',
+  './js/storage.js', './js/calc.js', './js/ui.js', './js/food.js', './js/app.js',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'
 ];
 
@@ -17,13 +17,14 @@ self.addEventListener('activate', e => {
     .then(() => self.clients.claim()));
 });
 
+/* Primeiro tenta a internet (para receber logo as atualizações);
+   sem internet, usa a cópia guardada no telemóvel. */
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   e.respondWith(
-    caches.match(e.request).then(hit => hit || fetch(e.request).then(res => {
-      const copy = res.clone();
-      caches.open(VERSION).then(c => c.put(e.request, copy)).catch(() => {});
+    fetch(e.request).then(res => {
+      if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(e.request, copy)).catch(() => {}); }
       return res;
-    }).catch(() => caches.match('./index.html')))
+    }).catch(() => caches.match(e.request).then(hit => hit || caches.match('./index.html')))
   );
 });

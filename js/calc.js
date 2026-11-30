@@ -32,11 +32,11 @@ DB.calc = (function () {
   }
 
   function total(entries) {
-    const t = { protein: 0, carbs: 0, fat: 0, kcalMacros: 0, kcalLabel: 0, labelMissing: 0, count: entries.length };
+    const t = { protein: 0, carbs: 0, fat: 0, kcalMacros: 0, kcalLabel: 0, kcalMain: 0, labelMissing: 0, count: entries.length };
     entries.forEach(e => {
       const v = entry(e);
       t.protein += v.protein; t.carbs += v.carbs; t.fat += v.fat; t.kcalMacros += v.kcalMacros;
-      if (v.kcalLabel == null) t.labelMissing++; else t.kcalLabel += v.kcalLabel;
+      if (v.kcalLabel == null) { t.labelMissing++; t.kcalMain += v.kcalMacros; } else { t.kcalLabel += v.kcalLabel; t.kcalMain += v.kcalLabel; }
     });
     return t;
   }
@@ -59,5 +59,12 @@ DB.calc = (function () {
     s + ex.sets.reduce((a, set) => a + set.reps * set.kg, 0), 0);
   const workoutSets = w => w.exercises.reduce((s, ex) => s + ex.sets.length, 0);
 
-  return { FACTOR, MEALS, entry, total, energyShare, goalKcal, workoutVolume, workoutSets };
+  /* Converte texto em número aceitando vírgula decimal (12,5) */
+  const parse = v => { const n = parseFloat(String(v ?? '').trim().replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
+
+  /* kcal "principal": as do rótulo (decisão da utilizadora); para alimentos
+     sem kcal no rótulo usam-se as calculadas pelos macros, com indicação */
+  const mainKcal = t => t.kcalMain;
+
+  return { FACTOR, MEALS, parse, mainKcal, entry, total, energyShare, goalKcal, workoutVolume, workoutSets };
 })();
