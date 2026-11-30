@@ -359,3 +359,47 @@ a.card.tap:focus-visible { outline: 2px solid var(--brown); outline-offset: 2px;
 .act-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .act-rows li { display: grid; grid-template-columns: 6.5em minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 15px; }
 .act-name { font-weight: 600; }
+
+/* ===== Desafios e jardim ===== */
+.section-title { font-size: 17px; font-weight: 700; padding: 6px 4px 0; }
+.garden-card { display: grid; gap: 10px; }
+.garden {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 2px 0; min-height: 110px;
+  padding: 14px 10px 0; border-radius: 16px;
+  background: linear-gradient(to bottom, #F3ECDD 0, #F3ECDD calc(100% - 14px), #C9A88A calc(100% - 14px), #B8916F 100%);
+}
+.flower { width: 48px; height: 64px; display: block; }
+.flower svg { width: 100%; height: 100%; display: block; }
+.flower.special { width: 60px; height: 80px; }
+.flower.ghost { opacity: .25; }
+.garden.empty { justify-content: center; }
+.ch-card { display: grid; gap: 10px; }
+.ch-card.past { opacity: .8; }
+.ch-status { font-size: 15px; }
+.ch-track { position: relative; height: 12px; border-radius: 99px; background: var(--track); margin: 4px 6px 6px; }
+.ch-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--terra); border-radius: 99px; }
+.ch-track .mark { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--card); border: 2px solid var(--terra); }
+.ch-track .mark.on { background: var(--brown); border-color: var(--brown); }
+.ch-track .mark.star { width: 18px; height: 18px; margin: -9px 0 0 -9px; border-color: var(--brown); }
+.habit-list.light li { color: var(--muted); }
+.habit-list.light li i { border-color: var(--terra); }
+.habit-list.light li.done { color: var(--ink); }
+.habit-list.light li.done i { background: var(--brown); border-color: var(--brown); }
+.ch-mini { display: grid; gap: 6px; }
+
+/* ===== Calendário mensal (cores por objetivos cumpridos) ===== */
+:root { --c-red: #C65A46; --c-orange: #E0904A; --c-yellow: #E8C468; --c-green: #8AA563; }
+.month-nav { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; align-items: center; text-align: center; }
+.icon-btn.sm { width: 40px; height: 40px; font-size: 22px; }
+.cal.month .cal-d { border: 0; font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; cursor: pointer; padding: 0; }
+.cal-d.c-red { background: var(--c-red); color: #fff; font-weight: 700; }
+.cal-d.c-orange { background: var(--c-orange); color: var(--ink); font-weight: 700; }
+.cal-d.c-yellow { background: var(--c-yellow); color: var(--ink); font-weight: 700; }
+.cal-d.c-green { background: var(--c-green); color: var(--ink); font-weight: 700; }
+.cal-d.c-none { background: var(--track); color: var(--muted); }
+.cal-d.c-future { background: transparent; color: var(--line); }
+.cal-d.sel { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--brown); }
+.cal-legend { font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.lg.c-red { background: var(--c-red); margin-left: 0; } .lg.c-orange { background: var(--c-orange); }
+.lg.c-yellow { background: var(--c-yellow); } .lg.c-green { background: var(--c-green); }
+.ch-track .mark { width: 12px; height: 12px; margin: -6px 0 0 -6px; }

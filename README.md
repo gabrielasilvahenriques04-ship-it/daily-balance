@@ -1,6 +1,6 @@
 # Daily Balance
 
-Etapas concluídas: 1 (visual + ecrã Hoje), 2 (Alimentação), 3 (Treino), 4 (Hábitos, água e leitura).
+Etapas concluídas: 1 (visual + ecrã Hoje), 2 (Alimentação), 3 (Treino), 4 (Hábitos, água e leitura), 5 (Desafios de 30 dias e jardim).
 
 ```
 daily-balance/
@@ -14,6 +14,7 @@ daily-balance/
 ├── js/food.js            Alimentação: diário por refeição, biblioteca de alimentos, objetivos
 ├── js/habits.js          Hábitos: personalizados (dias da semana, com tempo), água, leitura; estado de cada dia
 ├── js/seed-plans.js      Os planos de treino iniciais (carregados uma vez por dispositivo)
+├── js/challenges.js      Desafios de 30 dias e jardim (flores, flores murchas, flor especial)
 ├── js/training.js        Treino: sessões, planos, biblioteca de exercícios com histórico, evolução de cargas e volume
 ├── js/app.js             Navegação entre separadores e ecrã "Hoje"
 ├── icons/                Ícones para iPhone e Android

@@ -33,4 +33,13 @@
 - Cada semana concluída cria uma flor num jardim.
 - Quando o desafio falha, aparece uma flor murcha no jardim.
 - O jardim acumula as flores de todos os desafios.
-- Concluir os 30 dias dá uma flor especial (resposta "sim"; confirmar na etapa dos desafios).
+- Concluir os 30 dias dá uma flor especial (confirmado).
+- Pode haver vários desafios ao mesmo tempo.
+- Treino num desafio: obrigatório só nos dias da semana escolhidos para esse desafio.
+- Cada dia é avaliado depois de terminar; falha → flor murcha e recomeço do dia 1 no dia seguinte.
+- Flores nos dias 7, 14, 21 e 28; flor especial no dia 30.
+
+## Calendário mensal (separador Hábitos)
+- Cor de cada dia pelo número de objetivos cumpridos (proteína, água, treino, leitura, hábitos personalizados):
+  0–1 vermelho · 2–3 laranja · 4 amarelo · 5 ou mais verde.
+- Dias antes do primeiro registo na app ficam a cinzento.

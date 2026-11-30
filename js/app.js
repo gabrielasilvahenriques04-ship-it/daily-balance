@@ -21,6 +21,7 @@
     const today = DB.todayKey();
     /* Estado do dia: proteína, água, treino, leitura e hábitos personalizados */
     const st = await DB.habits.dayStatus(today);
+    const challenges = await DB.challenges.activeSummary();
     const { t, settings, waterMl } = st;
     const workouts = [...st.workouts].sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
     const goals = settings.nutrition;
@@ -77,6 +78,12 @@
           : '<p class="muted">Ainda sem treino registado hoje.</p>'}
         <a class="card-link" href="#treino">${workouts.length ? 'Abrir treino' : 'Registar treino'}</a>
       </section>
+
+      ${challenges.length ? `<a class="card tap ch-mini" href="#habitos" data-open="desafios" aria-label="Desafios">
+        <h2>Desafios</h2>
+        <ul class="ex-list">${challenges.map(r => `<li><span>${esc(r.ch.name)}</span>
+          <span class="num muted">${r.dayToday ? `dia ${r.dayToday} de 30` : 'começa amanhã'}</span></li>`).join('')}</ul>
+      </a>` : ''}
 
       <section class="card habits" aria-label="Indicador geral dos hábitos">
         <div class="habits-ring">

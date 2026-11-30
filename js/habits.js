@@ -19,7 +19,8 @@ DB.habits = (function () {
   const logId = (habitId, date) => `${habitId}:${date}`;
 
   let date = DB.todayKey();
-  let tab = 'habitos';   // habitos | agua | leitura
+  let tab = 'habitos';   // habitos | agua | leitura | desafios
+  let calMonth = DB.todayKey().slice(0, 7);   // mês aberto no calendário (AAAA-MM)
   let view = null;
 
   /* ---------- Regras de cada dia ---------- */
@@ -66,14 +67,15 @@ DB.habits = (function () {
   /* ---------- Render principal ---------- */
   async function render(el) {
     view = el;
-    const seg = [['habitos', 'Hábitos'], ['agua', 'Água'], ['leitura', 'Leitura']]
+    const seg = [['habitos', 'Hábitos'], ['agua', 'Água'], ['leitura', 'Leitura'], ['desafios', 'Desafios']]
       .map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${l}</button>`).join('');
     const head = `
       <header class="top"><h1>Hábitos</h1></header>
-      <div class="seg" role="group" aria-label="Secções">${seg}</div>
+      <div class="seg seg4" role="group" aria-label="Secções">${seg}</div>
       ${DB.persistent ? '' : '<p class="demo-note">Pré-visualização: os dados não ficam guardados depois de fechar.</p>'}
-      ${ui.dayNav(date)}`;
-    const body = tab === 'habitos' ? await habitsHTML() : tab === 'agua' ? await waterHTML() : await readingHTML();
+      ${tab === 'desafios' ? '' : ui.dayNav(date)}`;
+    const body = tab === 'habitos' ? await habitsHTML() : tab === 'agua' ? await waterHTML()
+      : tab === 'leitura' ? await readingHTML() : await DB.challenges.html();
     view.innerHTML = head + body;
     view.onclick = onClick;
     if (tab === 'agua') bindWater();
@@ -116,7 +118,55 @@ DB.habits = (function () {
             <span class="muted">${h.type === 'time' ? `${n0(h.targetMin)} min · ` : 'Fiz / não fiz · '}${esc(daysText(h.days))}</span>
           </button></li>`).join('')}</ul>
       </section>` : ''}
+      ${await monthCalendarHTML()}
       <p class="muted lib-hint">Proteína, água, treino e leitura contam sempre no indicador do ecrã Hoje; os hábitos acima juntam-se a eles nos dias escolhidos.</p>`;
+  }
+
+
+  /* ---------- CALENDÁRIO MENSAL ----------
+     Cor de cada dia pelo número de objetivos cumpridos
+     (proteína, água, treino, leitura e hábitos personalizados):
+     0–1 vermelho · 2–3 laranja · 4 amarelo · 5 ou mais verde */
+  const calClass = n => n <= 1 ? 'c-red' : n <= 3 ? 'c-orange' : n === 4 ? 'c-yellow' : 'c-green';
+
+  async function firstRecordDate() {
+    const cols = ['foodEntries', 'workouts', 'water', 'reading', 'habitLogs'];
+    let min = null;
+    for (const c of cols) for (const r of await store.all(c)) if (r.date && (!min || r.date < min)) min = r.date;
+    return min;
+  }
+
+  async function monthCalendarHTML() {
+    const [y, m] = calMonth.split('-').map(Number);
+    const daysIn = new Date(y, m, 0).getDate();
+    const first = `${calMonth}-01`, today = DB.todayKey(), since = await firstRecordDate();
+    const cells = [];
+    for (let i = 1; i <= daysIn; i++) {
+      const k = `${calMonth}-${String(i).padStart(2, '0')}`;
+      if (k > today || !since || k < since) { cells.push({ k, i, cls: k > today ? 'c-future' : 'c-none' }); continue; }
+      const st = await dayStatus(k);
+      cells.push({ k, i, cls: calClass(st.done), n: st.done, t: st.total });
+    }
+    const label = new Date(y, m - 1, 1).toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
+    const isCurrent = calMonth >= today.slice(0, 7);
+    return `
+      <section class="card evo">
+        <div class="month-nav">
+          <button type="button" class="icon-btn sm" data-act="cal-prev" aria-label="Mês anterior">‹</button>
+          <h2>${esc(label.charAt(0).toUpperCase() + label.slice(1))}</h2>
+          <button type="button" class="icon-btn sm" data-act="cal-next" aria-label="Mês seguinte" ${isCurrent ? 'disabled' : ''}>›</button>
+        </div>
+        <div class="cal month">
+          ${WEEKDAYS.map(([, l]) => `<span class="cal-h">${l[0]}</span>`).join('')}
+          ${'<span></span>'.repeat(isoDay(first) - 1)}
+          ${cells.map(c => c.n === undefined
+            ? `<span class="cal-d ${c.cls}">${c.i}</span>`
+            : `<button type="button" class="cal-d ${c.cls}${c.k === today ? ' today' : ''}${c.k === date ? ' sel' : ''}" data-act="cal-day" data-date="${c.k}"
+                aria-label="${c.i}: ${c.n} de ${c.t} objetivos cumpridos">${c.i}</button>`).join('')}
+        </div>
+        <p class="cal-legend"><i class="lg c-red"></i>0–1 <i class="lg c-orange"></i>2–3 <i class="lg c-yellow"></i>4 <i class="lg c-green"></i>5+ objetivos cumpridos</p>
+        <p class="muted axis-note">Toca num dia para o abrir. O dia de hoje ainda está a decorrer.</p>
+      </section>`;
   }
 
   async function toggleHabit(id) {
@@ -441,6 +491,9 @@ DB.habits = (function () {
       case 'next': if (date < DB.todayKey()) date = DB.shiftKey(date, 1); return rerender();
       case 'today': date = DB.todayKey(); return rerender();
       case 'habit-toggle': return toggleHabit(id);
+      case 'cal-prev': { const [y, m] = calMonth.split('-').map(Number); const d = new Date(y, m - 2, 1); calMonth = DB.todayKey(d).slice(0, 7); return rerender(); }
+      case 'cal-next': { const [y, m] = calMonth.split('-').map(Number); const d = new Date(y, m, 1); if (DB.todayKey(d).slice(0, 7) <= DB.todayKey().slice(0, 7)) calMonth = DB.todayKey(d).slice(0, 7); return rerender(); }
+      case 'cal-day': date = t.dataset.date; await rerender(); return window.scrollTo({ top: 0, behavior: 'smooth' });
       case 'habit-time': return habitTime(id);
       case 'new-habit': return habitForm(null);
       case 'edit-habit': { const h = await store.get('habits', id); if (h) habitForm(h); return; }
@@ -451,11 +504,13 @@ DB.habits = (function () {
       case 'read-edit': { const r = await store.get('reading', id); if (r) readForm(r); return; }
       case 'book-new': return bookForm(null);
       case 'book-edit': { const b = await store.get('books', id); if (b) bookForm(b); return; }
+      case 'ch-new': return DB.challenges.newForm(rerender);
+      case 'ch-open': return DB.challenges.details(id, rerender);
     }
   }
 
   /* Abrir diretamente uma secção (usado pelos atalhos do ecrã Hoje) */
   const open = which => { tab = which; date = DB.todayKey(); };
 
-  return { render, dayStatus, readingDay, open };
+  return { render, dayStatus, readingDay, open, appliesOn, isoDay, daysText, WEEKDAYS };
 })();
