@@ -1150,3 +1150,14 @@ div.pt-name { cursor: default; }
 .pt-money dt { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .pt-money dd { margin: 0; font-weight: 700; font-size: 15px; }
 .pt-money .tot dd { color: var(--brown); }
+.pt-inv[aria-pressed="true"] { background: var(--baby-pink); border-color: var(--pink-line); }
+.pend-inv .pend-list li { display: flex; align-items: center; gap: 8px; }
+.pend-inv .pend-row { flex: 1; min-width: 0; }
+.inv-go { flex: none; color: var(--brown); }
+.inv-box { display: grid; gap: 2px; background: var(--pink-soft); border-radius: 14px; padding: 6px 12px; }
+.inv-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "l b" "v b"; column-gap: 10px; align-items: center; padding: 8px 0; }
+.inv-field + .inv-field { border-top: 1px solid var(--pink-line); }
+.inv-field > .muted { grid-area: l; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.inv-field > b, .inv-field > input { grid-area: v; overflow-wrap: anywhere; }
+.inv-field > .chip { grid-area: b; min-height: 40px; color: var(--brown); }
+.sheet a.btn.full { display: flex; justify-content: center; align-items: center; text-decoration: none; }
