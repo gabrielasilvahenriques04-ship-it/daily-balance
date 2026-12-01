@@ -3,7 +3,9 @@
    Vista diária e semanal. Cada consulta tem data, hora, nome
    da pessoa e valor. Tocar numa consulta marca-a como realizada
    (fica rosa bebé e mostra o valor ganho). Por baixo de cada
-   nome há a tarefa "Nota de consulta a enviar".
+   nome há três tarefas: confirmar o horário, pago e
+   "Nota de consulta a enviar". A vista "Pendentes" junta quem
+   falta confirmar, quem falta pagar e as notas por enviar.
 
    PRIVACIDADE: os dados das consultas ficam só no telemóvel
    (IndexedDB), tal como o resto da app. Nunca vão para o
@@ -17,7 +19,7 @@ DB.work = (function () {
   const COL = 'appointments';
   const money = v => (v == null || Number.isNaN(v) ? '' : Number.isInteger(v) ? String(v) : v.toFixed(2).replace('.', ','));
 
-  let mode = 'semana';   // dia | semana
+  let mode = 'semana';   // dia | semana | pendentes
   let date = DB.todayKey();
   let view = null;
 
@@ -38,23 +40,25 @@ DB.work = (function () {
       earned: done.reduce((s, a) => s + (a.price || 0), 0),
       expected: list.reduce((s, a) => s + (a.price || 0), 0),
       notes: done.filter(a => !a.noteSent).length,
+      unconfirmed: list.filter(a => !a.confirmed && !a.done).length,
+      unpaid: list.filter(a => !a.paid && (a.done || a.confirmed)).length,
     };
   };
 
   /* ---------- Render principal ---------- */
   async function render(el) {
     view = el;
-    const seg = [['dia', 'Dia'], ['semana', 'Semana']]
+    const seg = [['dia', 'Dia'], ['semana', 'Semana'], ['pendentes', 'Pendentes']]
       .map(([k, l]) => `<button type="button" data-act="mode" data-mode="${k}" aria-pressed="${mode === k}">${l}</button>`).join('');
-    const body = mode === 'dia' ? await dayHTML() : await weekHTML();
+    const body = mode === 'dia' ? await dayHTML() : mode === 'semana' ? await weekHTML() : await pendingHTML();
     view.innerHTML = `
       <header class="top row-between"><div><p class="weekday">Agenda de consultas</p><h1>Work</h1></div>
         <button type="button" class="btn ghost" data-act="clients">Pacientes</button></header>
-      <div class="seg two" role="group" aria-label="Vista">${seg}</div>
+      <div class="seg" role="group" aria-label="Vista">${seg}</div>
       ${DB.persistent ? '' : '<p class="demo-note">Pré-visualização: os dados não ficam guardados depois de fechar.</p>'}
       ${body}
       <button type="button" class="btn full" data-act="new">+ Nova consulta</button>
-      <p class="muted lib-hint">Toca numa consulta quando ela acontecer: fica rosa e conta o valor ganho. Os dados das consultas ficam só neste telemóvel.</p>`;
+      ${mode === 'pendentes' ? '' : '<p class="muted lib-hint">Toca numa consulta quando ela acontecer: fica rosa e conta o valor ganho. Os dados das consultas ficam só neste telemóvel.</p>'}`;
     view.onclick = onClick;
   }
   const rerender = () => render(view);
@@ -79,10 +83,18 @@ DB.work = (function () {
         </div>
         <dl class="work-kpis">
           <div><dt>Realizadas</dt><dd class="num">${t.done} / ${t.n}</dd></div>
+          <div><dt>Por confirmar</dt><dd class="num">${t.unconfirmed}</dd></div>
+          <div><dt>Por pagar</dt><dd class="num">${t.unpaid}</dd></div>
           <div><dt>Notas a enviar</dt><dd class="num">${t.notes}</dd></div>
         </dl>
       </section>`;
   }
+
+  /* Uma tarefa com visto (confirmar horário, pago, nota enviada) */
+  const task = (a, field, on, off) => `
+    <button type="button" class="appt-task${a[field] ? ' on' : ''}" data-act="flag" data-field="${field}" data-id="${esc(a.id)}" aria-pressed="${!!a[field]}">
+      <span class="tick sm ${a[field] ? 'on' : ''}" aria-hidden="true"></span><span>${a[field] ? on : off}</span>
+    </button>`;
 
   function apptHTML(a) {
     return `
@@ -94,10 +106,11 @@ DB.work = (function () {
           <span class="appt-val num">${a.done ? '+' + eur(a.price) : eur(a.price)}</span>
         </button>
         <div class="appt-foot">
-          <button type="button" class="appt-task${a.noteSent ? ' on' : ''}" data-act="note" data-id="${esc(a.id)}" aria-pressed="${!!a.noteSent}">
-            <span class="tick sm ${a.noteSent ? 'on' : ''}" aria-hidden="true"></span>
-            <span>${a.noteSent ? 'Nota de consulta enviada' : 'Nota de consulta a enviar'}</span>
-          </button>
+          <div class="appt-tasks">
+            ${task(a, 'confirmed', 'Horário confirmado', 'Confirmar horário')}
+            ${task(a, 'paid', 'Pago', 'Por pagar')}
+            ${task(a, 'noteSent', 'Nota de consulta enviada', 'Nota de consulta a enviar')}
+          </div>
           <button type="button" class="link-btn" data-act="edit" data-id="${esc(a.id)}">Editar</button>
         </div>
       </li>`;
@@ -148,6 +161,37 @@ DB.work = (function () {
       ${days.join('')}`;
   }
 
+  /* ---------- PENDENTES ----------
+     Mensagens para confirmar horário: consultas das próximas 2 semanas ainda sem confirmação.
+     Por pagar: consultas confirmadas ou realizadas ainda sem pagamento.
+     Notas a enviar: consultas realizadas sem nota enviada. */
+  async function pendingHTML() {
+    const today = DB.todayKey(), all = await store.all(COL);
+    const sort = l => l.sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b));
+    const when = a => `${ui.shortDate(a.date)}${a.time ? ' · ' + a.time : ''}`;
+    const toConfirm = sort(all.filter(a => !a.confirmed && !a.done && a.date >= today && a.date <= DB.shiftKey(today, 13)));
+    const toPay = sort(all.filter(a => !a.paid && (a.done || a.confirmed)));
+    const notes = sort(all.filter(a => a.done && !a.noteSent));
+    const owed = toPay.reduce((s, a) => s + (a.price || 0), 0);
+    const row = (a, field, extra = '') => `<li>
+        <button type="button" class="pend-row" data-act="flag" data-field="${field}" data-id="${esc(a.id)}" aria-pressed="false">
+          <span class="tick sm" aria-hidden="true"></span>
+          <span class="pend-main"><b>${esc(a.client)}</b><span class="muted">${esc(when(a))}${extra}</span></span>
+          ${field === 'paid' ? `<span class="num pend-val">${eur(a.price)}</span>` : ''}
+        </button></li>`;
+    const block = (title, sub, list, field, empty, cls) => `
+      <section class="card pend ${cls}">
+        <div class="row-between"><h2>${title}</h2>${list.length ? `<span class="pill num">${sub}</span>` : ''}</div>
+        ${list.length ? `<ul class="pend-list">${list.map(a => row(a, field, field === 'paid' && !a.done ? ' · ainda não realizada' : '')).join('')}</ul>`
+          : `<p class="muted">${empty}</p>`}
+      </section>`;
+    return `
+      <p class="muted lib-hint">Toca no círculo quando estiver tratado: a pessoa sai desta lista.</p>
+      ${block('Confirmar horário', `${toConfirm.length}`, toConfirm, 'confirmed', 'Ninguém por confirmar nas próximas 2 semanas.', 'pend-blue')}
+      ${block('Por pagar', eur(owed), toPay, 'paid', 'Tudo pago.', 'pend-pink')}
+      ${block('Notas de consulta a enviar', `${notes.length}`, notes, 'noteSent', 'Todas as notas enviadas.', '')}`;
+  }
+
   /* ---------- Ações ---------- */
   async function onClick(e) {
     const b = e.target.closest('[data-act]');
@@ -160,10 +204,12 @@ DB.work = (function () {
     if (act === 'clients') return clientsSheet();
     if (act === 'new') return edit(null, b.dataset.date || (mode === 'dia' ? date : null));
     if (act === 'edit') return edit(await store.get(COL, id));
-    if (act === 'toggle' || act === 'note') {
+    if (act === 'toggle' || act === 'flag') {
       const a = await store.get(COL, id);
       if (!a) return;
-      if (act === 'toggle') a.done = !a.done; else a.noteSent = !a.noteSent;
+      const f = act === 'toggle' ? 'done' : b.dataset.field;
+      if (!['done', 'confirmed', 'paid', 'noteSent'].includes(f)) return;
+      a[f] = !a[f];
       await store.save(COL, a);
       return rerender();
     }
@@ -316,7 +362,7 @@ DB.work = (function () {
       const reps = a ? 1 : Number($('#ap-rep').value) || 1;
       for (let i = 0; i < reps; i++) {
         const k = DB.shiftKey(d, 7 * i), base = { client, clientId: c ? c.id : null, date: k, time, price };
-        await store.save(COL, i === 0 && a ? { ...a, ...base } : { ...base, done: false, noteSent: false });
+        await store.save(COL, i === 0 && a ? { ...a, ...base } : { ...base, done: false, confirmed: false, paid: false, noteSent: false });
       }
       date = d;
       sh.close(); rerender();

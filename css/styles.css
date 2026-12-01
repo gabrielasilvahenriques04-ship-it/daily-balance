@@ -564,3 +564,29 @@ a.card.tap.work-mini { display: grid; gap: 6px; background: var(--baby-pink); bo
 .lib-main.row-between { display: flex; }
 .lbl[hidden] { display: none; }
 @media (max-width: 360px) { .tabbar a { font-size: 9px; letter-spacing: -.03em; } .tabbar { padding-left: 2px; padding-right: 2px; } }
+/* Work: tarefas por consulta e pendentes */
+.appt-foot { align-items: flex-end; }
+.appt-tasks { display: grid; gap: 0; }
+.appt-task { min-height: 34px; font-size: 13.5px; }
+.appt-task:not(.on) span:last-child { color: var(--ink); }
+.appt-task.on span:last-child { text-decoration: none; color: var(--muted); font-weight: 500; }
+.appt-task[data-field="noteSent"].on span:last-child { text-decoration: line-through; }
+.work-kpis { grid-template-columns: 1fr; }
+.pend { display: grid; gap: 6px; }
+.pend-blue { background: var(--blue-soft); border-color: var(--blue-line); }
+.pend-pink { background: var(--baby-pink); border-color: var(--baby-pink-line); }
+.pend-list { list-style: none; margin: 0; padding: 0; }
+.pend-list li + li { border-top: 1px solid var(--line); }
+.pend-blue .pend-list li + li { border-color: var(--blue-line); }
+.pend-pink .pend-list li + li { border-color: var(--baby-pink-line); }
+.pend-row { width: 100%; display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: center; background: none; border: 0; padding: 10px 0; text-align: left; cursor: pointer; }
+.pend-row:focus-visible { outline: 2px solid var(--brown); }
+.pend-main { display: grid; gap: 1px; }
+.pend-main b { font-weight: 700; font-size: 15px; }
+.pend-main .muted { font-size: 13px; }
+.pend-val { font-weight: 700; color: var(--brown); }
+.tick.sm { background: #fff; }
+.tick.sm.on { background: var(--brown); }
+.work-sum { grid-template-columns: 1fr; }
+.work-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.appt-foot { padding-left: 62px; } .appt-task { white-space: nowrap; }

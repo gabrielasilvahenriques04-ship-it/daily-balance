@@ -84,7 +84,8 @@
 ## Work: agenda de consultas (dez. 2026)
 - Separador "Work" com vista diária e semanal; cada consulta tem data, hora, pessoa e valor.
 - Tocar numa consulta marca-a como realizada: fica rosa bebé e mostra o valor ganho.
-- Por baixo de cada nome, a tarefa "Nota de consulta a enviar" (marcar quando enviada).
+- Por baixo de cada nome, três tarefas: confirmar horário, pago e "Nota de consulta a enviar".
+- Vista "Pendentes": horários por confirmar (próximas 2 semanas), por pagar (consultas confirmadas ou realizadas, com o total em dívida) e notas por enviar.
 - Resumo do dia/semana: ganho, previsto, realizadas e notas por enviar.
 - Lista de pacientes com o valor por consulta (colar lista ou acrescentar um a um); nomes repetidos mostram o valor.
 - Os dados de pacientes e consultas ficam só no telemóvel (e na cópia de segurança); nunca no repositório, que é público.
