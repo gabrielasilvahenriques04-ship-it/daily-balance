@@ -15,7 +15,7 @@ window.DB = window.DB || {};
 
 DB.work = (function () {
   const { store, calc, ui } = DB;
-  const { n0, esc, inputVal } = ui;
+  const { n0, esc, inputVal, bar } = ui;
   const COL = 'appointments';
   const money = v => (v == null || Number.isNaN(v) ? '' : Number.isInteger(v) ? String(v) : v.toFixed(2).replace('.', ','));
 
@@ -467,10 +467,13 @@ DB.work = (function () {
 
   async function financeHTML() {
     const [y, m] = month.split('-').map(Number);
-    const label = new Date(y, m - 1, 1).toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
+    const mLabel = (mm, opts) => { const [a, b] = mm.split('-').map(Number); return new Date(a, b - 1, 1).toLocaleDateString('pt-PT', opts); };
+    const label = mLabel(month, { month: 'long', year: 'numeric' });
     const inMonth = r => r.date && r.date.slice(0, 7) === month;
-    const appts = (await store.all(COL)).filter(a => !a.noteOnly && a.done && (a.price || 0) > 0 && inMonth(a));
-    const fin = (await store.all('finance')).filter(inMonth).sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || '').localeCompare(a.createdAt || ''));
+    const allAppts = (await store.all(COL)).filter(a => !a.noteOnly && a.done && (a.price || 0) > 0);
+    const allFin = await store.all('finance');
+    const appts = allAppts.filter(inMonth);
+    const fin = allFin.filter(inMonth).sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || '').localeCompare(a.createdAt || ''));
     const income = fin.filter(f => f.kind === 'income'), expenses = fin.filter(f => f.kind === 'expense');
     // ganhos por paciente
     const by = new Map();
@@ -482,38 +485,97 @@ DB.work = (function () {
     const groups = [...by.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'pt'));
     const sum = l => l.reduce((s, x) => s + (x.amount ?? x.total ?? 0), 0);
     const gIn = sum(groups) + sum(income), gOut = sum(expenses), bal = gIn - gOut;
-    const row = f => `<li><button type="button" class="fin-row" data-act="fin-edit" data-id="${esc(f.id)}">
-        <span class="pend-main"><b>${esc(f.desc || (f.kind === 'income' ? 'Ganho' : 'Despesa'))}</b>
+    const owed = appts.filter(a => !a.paid).reduce((s, a) => s + (a.price || 0), 0);
+
+    // Despesas por tipo: os 5 maiores + "Outros"
+    const PAL = ['#68002C', '#E098AC', '#7FB0CC', '#8AA563', '#E8C468', '#B9A08F'];
+    const byCat = new Map();
+    expenses.forEach(e => byCat.set(e.cat || 'Sem tipo', (byCat.get(e.cat || 'Sem tipo') || 0) + e.amount));
+    let cats = [...byCat.entries()].map(([name, v]) => ({ name, v })).sort((a, b) => b.v - a.v);
+    if (cats.length > 6) cats = [...cats.slice(0, 5), { name: 'Outros tipos', v: cats.slice(5).reduce((s, c) => s + c.v, 0) }];
+    cats.forEach((c, i) => (c.color = PAL[i]));
+    const donut = () => {
+      const size = 132, sw = 18, r = (size - sw) / 2, C = 2 * Math.PI * r, h = size / 2, gap = cats.length > 1 ? 2 : 0;
+      let off = 0;
+      const segs = cats.map(c => {
+        const len = c.v / gOut * C, s = `<circle cx="${h}" cy="${h}" r="${r}" fill="none" stroke="${c.color}" stroke-width="${sw}"
+          stroke-dasharray="${Math.max(0, len - gap)} ${C}" stroke-dashoffset="${-off}" transform="rotate(-90 ${h} ${h})"/>`;
+        off += len; return s;
+      }).join('');
+      return `<svg class="ring" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${h}" cy="${h}" r="${r}" fill="none" stroke="var(--track)" stroke-width="${sw}"/>${segs}</svg>`;
+    };
+
+    // Últimos 6 meses: ganhos vs despesas
+    const months = Array.from({ length: 6 }, (_, i) => shiftMonth(month, i - 5));
+    const trend = months.map(mm => {
+      const inM = r => r.date && r.date.slice(0, 7) === mm;
+      const i = allAppts.filter(inM).reduce((s, a) => s + a.price, 0) + allFin.filter(f => f.kind === 'income' && inM(f)).reduce((s, f) => s + f.amount, 0);
+      const o = allFin.filter(f => f.kind === 'expense' && inM(f)).reduce((s, f) => s + f.amount, 0);
+      return { mm, i, o };
+    });
+    const tMax = Math.max(1, ...trend.flatMap(x => [x.i, x.o]));
+    const withData = trend.filter(x => x.o > 0);
+    const avgOut = withData.length ? withData.reduce((s, x) => s + x.o, 0) / withData.length : 0;
+    const prev = trend[4].o, vsPrev = prev > 0 ? (gOut - prev) / prev * 100 : null;
+
+    const row = f => `<li><button type="button" class="tx-row" data-act="fin-edit" data-id="${esc(f.id)}">
+        <span class="tx-ico ${f.kind}" aria-hidden="true">${f.kind === 'expense' ? '−' : '+'}</span>
+        <span class="tx-main"><b>${esc(f.desc || (f.kind === 'income' ? 'Ganho' : 'Despesa'))}</b>
           <span class="muted">${esc(ui.shortDate(f.date))}${f.cat ? ' · ' + esc(f.cat) : ''}</span></span>
-        <span class="num fin-val ${f.kind}">${f.kind === 'expense' ? '−' : '+'}${eur(f.amount)}</span></button></li>`;
+        <span class="tx-amt"><span class="num ${f.kind}">${f.kind === 'expense' ? '−' : '+'}${eur(f.amount)}</span>
+          <span class="tx-type ${f.kind}">${f.kind === 'expense' ? 'Despesa' : 'Ganho'}</span></span></button></li>`;
+    const ic = (p, tone) => `<span class="dash-ico tone-${tone}" aria-hidden="true"><svg viewBox="0 0 24 24">${p}</svg></span>`;
+    const pMax = groups.length ? groups[0].total : 1;
     return `
       <div class="daynav">
         <button type="button" class="icon-btn" data-act="m-prev" aria-label="Mês anterior">‹</button>
-        <div class="daynav-label"><b>${esc(label.charAt(0).toUpperCase() + label.slice(1))}</b><span class="muted">Ganhos e despesas</span></div>
+        <div class="daynav-label"><b class="fin-title">${esc(label.charAt(0).toUpperCase() + label.slice(1))}</b><span class="muted">Ganhos e despesas</span></div>
         <button type="button" class="icon-btn" data-act="m-next" aria-label="Mês seguinte">›</button>
       </div>
-      <section class="card work-sum fin-sum">
-        <div class="work-sum-main"><span class="muted">Saldo do mês</span><b class="num ${bal < 0 ? 'neg' : ''}">${bal < 0 ? '−' : ''}${eur(Math.abs(bal))}</b></div>
-        <dl class="work-kpis">
-          <div><dt>Ganhos</dt><dd class="num">${eur(gIn)}</dd></div>
-          <div><dt>Despesas</dt><dd class="num">${eur(gOut)}</dd></div>
+      <dl class="fin-kpis">
+        <div class="fin-kpi">${ic('<path d="M12 19V5M6 11l6-6 6 6"/>', 'pink')}<dt>Ganhos</dt><dd class="num">${eur(gIn)}</dd></div>
+        <div class="fin-kpi">${ic('<path d="M12 5v14M6 13l6 6 6-6"/>', 'blue')}<dt>Despesas</dt><dd class="num">${eur(gOut)}</dd></div>
+        <div class="fin-kpi bal">${ic('<rect x="3.5" y="6.5" width="17" height="12" rx="2.5"/><path d="M16 12.5h1.5M3.5 10h17"/>', 'beet')}<dt>Saldo</dt><dd class="num ${bal < 0 ? 'neg' : ''}">${bal < 0 ? '−' : ''}${eur(Math.abs(bal))}</dd></div>
+        <div class="fin-kpi">${ic('<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>', 'green')}<dt>Por receber</dt><dd class="num">${eur(owed)}</dd></div>
+      </dl>
+
+      <section class="card fin-card" aria-label="Despesas por tipo">
+        <h2>Despesas por tipo</h2>
+        ${cats.length ? `<div class="donut-wrap">
+          <div class="donut">${donut()}<span class="ring-center"><b class="num">${eur(gOut)}</b><small>em despesas</small></span></div>
+          <ul class="cat-list">${cats.map(c => `<li><i style="background:${c.color}"></i><span>${esc(c.name)}</span><span class="num">${eur(c.v)}</span>
+            <span class="pc">${bar(c.v, gOut, c.color)}<span class="num">${n0(c.v / gOut * 100)}%</span></span></li>`).join('')}</ul>
+        </div>` : '<p class="muted">Ainda sem despesas neste mês.</p>'}
+      </section>
+
+      <section class="card fin-card" aria-label="Últimos 6 meses">
+        <div class="row-between"><h2>Últimos 6 meses</h2>
+          <span class="trend-legend"><span><i style="background:var(--terra)"></i>Ganhos</span><span><i style="background:var(--blue)"></i>Despesas</span></span></div>
+        <div class="trend" style="--n:6">${trend.map((x, i) => `<div class="trend-m${i === 5 ? ' cur' : ''}">
+          <div class="trend-bars"><span class="in" style="height:${x.i / tMax * 100}%" title="Ganhos ${eur(x.i)}"></span><span class="out" style="height:${x.o / tMax * 100}%" title="Despesas ${eur(x.o)}"></span></div>
+          <span class="trend-lbl">${esc(mLabel(x.mm, { month: 'short' }).replace('.', ''))}</span></div>`).join('')}</div>
+        <dl class="fin-foot">
+          <div><dt>Média de despesas</dt><dd class="num">${eur(Math.round(avgOut))}</dd></div>
+          <div><dt>Vs. mês anterior</dt><dd class="num ${vsPrev == null ? '' : vsPrev > 0 ? 'up' : 'down'}">${vsPrev == null ? '—' : `${vsPrev > 0 ? '↑' : '↓'} ${n0(Math.abs(vsPrev))}%`}</dd></div>
         </dl>
       </section>
-      <section class="card pend pend-pink">
+
+      <section class="card fin-card" aria-label="Ganhos por paciente">
         <div class="row-between"><h2>Ganhos por paciente</h2>${groups.length ? `<span class="pill num">${eur(sum(groups))}</span>` : ''}</div>
-        ${groups.length ? `<ul class="pend-list">${groups.map(g => `<li><div class="fin-row static">
-            <span class="pend-main"><b>${esc(g.name)}</b><span class="muted">${g.n} consulta${g.n > 1 ? 's' : ''}</span></span>
-            <span class="num fin-val income">${eur(g.total)}</span></div></li>`).join('')}</ul>`
+        ${groups.length ? `<div>${groups.map(g => `<div class="pat-row"><span><b>${esc(g.name)}</b> <span class="muted">· ${g.n} consulta${g.n > 1 ? 's' : ''}</span></span>
+            <span class="num"><b>${eur(g.total)}</b></span>${bar(g.total, pMax, 'var(--terra)')}</div>`).join('')}</div>`
           : '<p class="muted">Ainda sem consultas realizadas neste mês. As consultas que marcares como realizadas aparecem aqui.</p>'}
-        ${income.length ? `<h3 class="sub-title">Outros ganhos</h3><ul class="pend-list">${income.map(row).join('')}</ul>` : ''}
-        <button type="button" class="add-btn" data-act="fin-new" data-kind="income">+ Outro ganho</button>
       </section>
-      <section class="card pend pend-blue">
-        <div class="row-between"><h2>Despesas</h2>${expenses.length ? `<span class="pill num">${eur(gOut)}</span>` : ''}</div>
-        ${expenses.length ? `<ul class="pend-list">${expenses.map(row).join('')}</ul>` : '<p class="muted">Ainda sem despesas neste mês.</p>'}
-        <button type="button" class="btn full" data-act="fin-new" data-kind="expense">+ Despesa</button>
+
+      <section class="card fin-card" aria-label="Movimentos do mês">
+        <div class="row-between"><h2>Movimentos do mês</h2>${fin.length ? `<span class="pill num">${fin.length}</span>` : ''}</div>
+        ${fin.length ? `<ul class="tx-list">${fin.map(row).join('')}</ul>` : '<p class="muted">Ainda sem despesas nem outros ganhos neste mês.</p>'}
+        <div class="fin-actions">
+          <button type="button" class="btn ghost" data-act="fin-new" data-kind="income">+ Ganho</button>
+          <button type="button" class="btn" data-act="fin-new" data-kind="expense">+ Despesa</button>
+        </div>
       </section>
-      <p class="muted lib-hint">Toca numa despesa ou num ganho para o alterar ou apagar. Estes dados ficam só neste telemóvel.</p>`;
+      <p class="muted lib-hint">Toca num movimento para o alterar ou apagar. Estes dados ficam só neste telemóvel.</p>`;
   }
 
   function finEdit(f, kind) {

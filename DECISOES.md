@@ -111,3 +111,12 @@
 - A folha não tinha gordura: estimada pelas kcal ((kcal − 4P − 4H) ÷ 9, mínimo 0).
 - Cada alimento pode ter um tipo (Proteínas, Leguminosas, Hidratos, Legumes, Fruta, Laticínios, Gorduras, Outros).
   Nas sugestões, o tipo decide o papel do alimento; fruta, laticínios e "outros" não entram nas combinações.
+
+## Novo visual do ecrã Hoje e das Contas (dez. 2026)
+- Inspirado em planners (imagens da utilizadora), sem copiar marcas, textos ou fotos.
+- Hoje: saudação com relógio e frase do dia, "Progresso de hoje" (anel + legenda), consultas em linha do tempo,
+  tarefas, cartões pequenos (água com copos, passos, proteína, leitura, sono WHOOP, treino),
+  "Hábitos da semana" (grelha dos últimos 7 dias) e alimentação no fim.
+- Contas: quatro totais (ganhos, despesas, saldo, por receber), despesas por tipo (gráfico circular),
+  últimos 6 meses (ganhos vs despesas, média e comparação com o mês anterior), ganhos por paciente e movimentos do mês.
+- Mesma paleta; cartões mais claros com sombra leve e títulos em letra serifada (Fraunces). Escolha nossa, a confirmar.
