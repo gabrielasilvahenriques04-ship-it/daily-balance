@@ -15,7 +15,7 @@ window.DB = window.DB || {};
 
 DB.work = (function () {
   const { store, calc, ui } = DB;
-  const { n0, esc, inputVal } = ui;
+  const { n0, n1, esc, inputVal, bar } = ui;
   const COL = 'appointments';
   const money = v => (v == null || Number.isNaN(v) ? '' : Number.isInteger(v) ? String(v) : v.toFixed(2).replace('.', ','));
 
@@ -212,6 +212,7 @@ DB.work = (function () {
     if (act === 'add-notes') return addNotes();
     if (act === 'm-prev' || act === 'm-next') { month = shiftMonth(month, act === 'm-next' ? 1 : -1); return rerender(); }
     if (act === 'fin-new') return finEdit(null, b.dataset.kind);
+    if (act === 'fin-tax') return taxEdit();
     if (act === 'fin-edit') return finEdit(await store.get('finance', id));
     if (act === 'new') return edit(null, b.dataset.date || (mode === 'dia' ? date : null));
     if (act === 'edit') return edit(await store.get(COL, id));
@@ -463,14 +464,26 @@ DB.work = (function () {
      Ganhos das consultas: consultas realizadas no mês, agrupadas por paciente.
      Outros ganhos e despesas: registos à mão (coleção "finance"). */
   const shiftMonth = (m, n) => { const [y, mo] = m.split('-').map(Number); const d = new Date(y, mo - 1 + n, 1); return DB.todayKey(d).slice(0, 7); };
-  const CATS = ['Consultório / renda', 'Supervisão', 'Formação', 'Material', 'Transportes', 'Impostos e Segurança Social', 'Casa', 'Alimentação', 'Saúde', 'Lazer', 'Outros'];
+  // Tipos escolhidos pela utilizadora (dez. 2026). Registos antigos com outros tipos mantêm o seu.
+  const CATS = ['Comida', 'Casa', 'Telemóvel', 'Subscrições', 'Gym', 'Roupa', 'Voos', 'Hotéis', 'Cursos', 'Jantares',
+    'Multa ClassPass', 'Unhas', 'Compras girlie', 'Dia a dia', 'Transportes', 'Uber Eats', 'Quotas OPP'];
+  const INCOME_CATS = ['Salário', 'Prendas', 'Reembolsos'];
+  const PATIENTS = 'Pagamentos de pacientes individuais';
+  /* Descontos estimados sobre os pagamentos de pacientes (valores brutos, recibos verdes).
+     Segurança Social: 21,4% sobre 70% do rendimento; IRS: retenção na fonte de 23% (art. 151.º CIRS, desde 2025).
+     São estimativas: a utilizadora pode alterá-las (ex.: isenção no 1.º ano ou dispensa de retenção). */
+  const TAX_DEFAULT = { ssPct: 21.4, ssBase: 70, irsPct: 23 };
+  const taxSettings = async () => ({ ...TAX_DEFAULT, ...((await store.get('settings', 'finance')) || {}) });
 
   async function financeHTML() {
     const [y, m] = month.split('-').map(Number);
-    const label = new Date(y, m - 1, 1).toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
+    const mLabel = (mm, opts) => { const [a, b] = mm.split('-').map(Number); return new Date(a, b - 1, 1).toLocaleDateString('pt-PT', opts); };
+    const label = mLabel(month, { month: 'long', year: 'numeric' });
     const inMonth = r => r.date && r.date.slice(0, 7) === month;
-    const appts = (await store.all(COL)).filter(a => !a.noteOnly && a.done && (a.price || 0) > 0 && inMonth(a));
-    const fin = (await store.all('finance')).filter(inMonth).sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || '').localeCompare(a.createdAt || ''));
+    const allAppts = (await store.all(COL)).filter(a => !a.noteOnly && a.done && (a.price || 0) > 0);
+    const allFin = await store.all('finance');
+    const appts = allAppts.filter(inMonth);
+    const fin = allFin.filter(inMonth).sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || '').localeCompare(a.createdAt || ''));
     const income = fin.filter(f => f.kind === 'income'), expenses = fin.filter(f => f.kind === 'expense');
     // ganhos por paciente
     const by = new Map();
@@ -481,56 +494,171 @@ DB.work = (function () {
     });
     const groups = [...by.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'pt'));
     const sum = l => l.reduce((s, x) => s + (x.amount ?? x.total ?? 0), 0);
-    const gIn = sum(groups) + sum(income), gOut = sum(expenses), bal = gIn - gOut;
-    const row = f => `<li><button type="button" class="fin-row" data-act="fin-edit" data-id="${esc(f.id)}">
-        <span class="pend-main"><b>${esc(f.desc || (f.kind === 'income' ? 'Ganho' : 'Despesa'))}</b>
+    const gIn = sum(groups) + sum(income), gOut = sum(expenses);
+    const tx = await taxSettings(), gross = sum(groups);
+    const ss = gross * tx.ssBase / 100 * tx.ssPct / 100, irs = gross * tx.irsPct / 100, net = gross - ss - irs;
+    // Segurança Social paga de 3 em 3 meses: soma do trimestre deste mês (jan–mar, abr–jun, jul–set, out–dez)
+    const qStart = Math.floor((m - 1) / 3) * 3 + 1, qMonths = [0, 1, 2].map(i => `${y}-${String(qStart + i).padStart(2, '0')}`);
+    const qGross = allAppts.filter(a => qMonths.includes(a.date.slice(0, 7))).reduce((s, a) => s + a.price, 0);
+    const qSS = qGross * tx.ssBase / 100 * tx.ssPct / 100;
+    const qLabel = `${mLabel(qMonths[0], { month: 'short' })}–${mLabel(qMonths[2], { month: 'short' })}`.replace(/\./g, '');
+    const bal = gIn - ss - irs - gOut;   // saldo com os pagamentos de pacientes já sem descontos (estimativa)
+    const owed = appts.filter(a => !a.paid).reduce((s, a) => s + (a.price || 0), 0);
+
+    // Ganhos por tipo: pagamentos de pacientes (automático, das consultas) + tipos escolhidos à mão
+    const inMap = new Map([[PATIENTS, sum(groups)]]);
+    income.forEach(f => inMap.set(f.cat || 'Outros ganhos', (inMap.get(f.cat || 'Outros ganhos') || 0) + f.amount));
+    const inCats = [...inMap.entries()].map(([name, v]) => ({ name, v })).filter(c => c.v > 0).sort((a, b) => b.v - a.v);
+    // Despesas por tipo: os 5 maiores + "Outros"
+    const PAL = ['#68002C', '#E098AC', '#7FB0CC', '#8AA563', '#E8C468', '#B9A08F'];
+    const byCat = new Map();
+    expenses.forEach(e => byCat.set(e.cat || 'Sem tipo', (byCat.get(e.cat || 'Sem tipo') || 0) + e.amount));
+    let cats = [...byCat.entries()].map(([name, v]) => ({ name, v })).sort((a, b) => b.v - a.v);
+    if (cats.length > 6) cats = [...cats.slice(0, 5), { name: 'Outros tipos', v: cats.slice(5).reduce((s, c) => s + c.v, 0) }];
+    cats.forEach((c, i) => (c.color = PAL[i]));
+    const donut = () => {
+      const size = 132, sw = 18, r = (size - sw) / 2, C = 2 * Math.PI * r, h = size / 2, gap = cats.length > 1 ? 2 : 0;
+      let off = 0;
+      const segs = cats.map(c => {
+        const len = c.v / gOut * C, s = `<circle cx="${h}" cy="${h}" r="${r}" fill="none" stroke="${c.color}" stroke-width="${sw}"
+          stroke-dasharray="${Math.max(0, len - gap)} ${C}" stroke-dashoffset="${-off}" transform="rotate(-90 ${h} ${h})"/>`;
+        off += len; return s;
+      }).join('');
+      return `<svg class="ring" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${h}" cy="${h}" r="${r}" fill="none" stroke="var(--track)" stroke-width="${sw}"/>${segs}</svg>`;
+    };
+
+    // Últimos 6 meses: ganhos vs despesas
+    const months = Array.from({ length: 6 }, (_, i) => shiftMonth(month, i - 5));
+    const trend = months.map(mm => {
+      const inM = r => r.date && r.date.slice(0, 7) === mm;
+      const i = allAppts.filter(inM).reduce((s, a) => s + a.price, 0) + allFin.filter(f => f.kind === 'income' && inM(f)).reduce((s, f) => s + f.amount, 0);
+      const o = allFin.filter(f => f.kind === 'expense' && inM(f)).reduce((s, f) => s + f.amount, 0);
+      return { mm, i, o };
+    });
+    const tMax = Math.max(1, ...trend.flatMap(x => [x.i, x.o]));
+    const withData = trend.filter(x => x.o > 0);
+    const avgOut = withData.length ? withData.reduce((s, x) => s + x.o, 0) / withData.length : 0;
+    const prev = trend[4].o, vsPrev = prev > 0 ? (gOut - prev) / prev * 100 : null;
+
+    const row = f => `<li><button type="button" class="tx-row" data-act="fin-edit" data-id="${esc(f.id)}">
+        <span class="tx-ico ${f.kind}" aria-hidden="true">${f.kind === 'expense' ? '−' : '+'}</span>
+        <span class="tx-main"><b>${esc(f.desc || (f.kind === 'income' ? 'Ganho' : 'Despesa'))}</b>
           <span class="muted">${esc(ui.shortDate(f.date))}${f.cat ? ' · ' + esc(f.cat) : ''}</span></span>
-        <span class="num fin-val ${f.kind}">${f.kind === 'expense' ? '−' : '+'}${eur(f.amount)}</span></button></li>`;
+        <span class="tx-amt"><span class="num ${f.kind}">${f.kind === 'expense' ? '−' : '+'}${eur(f.amount)}</span>
+          <span class="tx-type ${f.kind}">${f.kind === 'expense' ? 'Despesa' : 'Ganho'}</span></span></button></li>`;
+    const ic = (p, tone) => `<span class="dash-ico tone-${tone}" aria-hidden="true"><svg viewBox="0 0 24 24">${p}</svg></span>`;
+    const pMax = groups.length ? groups[0].total : 1;
     return `
       <div class="daynav">
         <button type="button" class="icon-btn" data-act="m-prev" aria-label="Mês anterior">‹</button>
-        <div class="daynav-label"><b>${esc(label.charAt(0).toUpperCase() + label.slice(1))}</b><span class="muted">Ganhos e despesas</span></div>
+        <div class="daynav-label"><b class="fin-title">${esc(label.charAt(0).toUpperCase() + label.slice(1))}</b><span class="muted">Ganhos e despesas</span></div>
         <button type="button" class="icon-btn" data-act="m-next" aria-label="Mês seguinte">›</button>
       </div>
-      <section class="card work-sum fin-sum">
-        <div class="work-sum-main"><span class="muted">Saldo do mês</span><b class="num ${bal < 0 ? 'neg' : ''}">${bal < 0 ? '−' : ''}${eur(Math.abs(bal))}</b></div>
-        <dl class="work-kpis">
-          <div><dt>Ganhos</dt><dd class="num">${eur(gIn)}</dd></div>
-          <div><dt>Despesas</dt><dd class="num">${eur(gOut)}</dd></div>
+      <dl class="fin-kpis">
+        <div class="fin-kpi">${ic('<path d="M12 19V5M6 11l6-6 6 6"/>', 'pink')}<dt>Ganhos (bruto)</dt><dd class="num">${eur(gIn)}</dd></div>
+        <div class="fin-kpi">${ic('<path d="M12 5v14M6 13l6 6 6-6"/>', 'blue')}<dt>Despesas</dt><dd class="num">${eur(gOut)}</dd></div>
+        <div class="fin-kpi bal">${ic('<rect x="3.5" y="6.5" width="17" height="12" rx="2.5"/><path d="M16 12.5h1.5M3.5 10h17"/>', 'beet')}<dt>Saldo líquido</dt><dd class="num ${bal < 0 ? 'neg' : ''}">${bal < 0 ? '−' : ''}${eur(Math.abs(bal))}</dd></div>
+        <div class="fin-kpi">${ic('<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>', 'green')}<dt>Por receber</dt><dd class="num">${eur(owed)}</dd></div>
+      </dl>
+
+      <section class="card fin-card" aria-label="Despesas por tipo">
+        <h2>Despesas por tipo</h2>
+        ${cats.length ? `<div class="donut-wrap">
+          <div class="donut">${donut()}<span class="ring-center"><b class="num">${eur(gOut)}</b><small>em despesas</small></span></div>
+          <ul class="cat-list">${cats.map(c => `<li><i style="background:${c.color}"></i><span>${esc(c.name)}</span><span class="num">${eur(c.v)}</span>
+            <span class="pc">${bar(c.v, gOut, c.color)}<span class="num">${n0(c.v / gOut * 100)}%</span></span></li>`).join('')}</ul>
+        </div>` : '<p class="muted">Ainda sem despesas neste mês.</p>'}
+      </section>
+
+      <section class="card fin-card" aria-label="Últimos 6 meses">
+        <div class="row-between"><h2>Últimos 6 meses</h2>
+          <span class="trend-legend"><span><i style="background:var(--terra)"></i>Ganhos</span><span><i style="background:var(--blue)"></i>Despesas</span></span></div>
+        <div class="trend" style="--n:6">${trend.map((x, i) => `<div class="trend-m${i === 5 ? ' cur' : ''}">
+          <div class="trend-bars"><span class="in" style="height:${x.i / tMax * 100}%" title="Ganhos ${eur(x.i)}"></span><span class="out" style="height:${x.o / tMax * 100}%" title="Despesas ${eur(x.o)}"></span></div>
+          <span class="trend-lbl">${esc(mLabel(x.mm, { month: 'short' }).replace('.', ''))}</span></div>`).join('')}</div>
+        <dl class="fin-foot">
+          <div><dt>Média de despesas</dt><dd class="num">${eur(Math.round(avgOut))}</dd></div>
+          <div><dt>Vs. mês anterior</dt><dd class="num ${vsPrev == null ? '' : vsPrev > 0 ? 'up' : 'down'}">${vsPrev == null ? '—' : `${vsPrev > 0 ? '↑' : '↓'} ${n0(Math.abs(vsPrev))}%`}</dd></div>
         </dl>
       </section>
-      <section class="card pend pend-pink">
-        <div class="row-between"><h2>Ganhos por paciente</h2>${groups.length ? `<span class="pill num">${eur(sum(groups))}</span>` : ''}</div>
-        ${groups.length ? `<ul class="pend-list">${groups.map(g => `<li><div class="fin-row static">
-            <span class="pend-main"><b>${esc(g.name)}</b><span class="muted">${g.n} consulta${g.n > 1 ? 's' : ''}</span></span>
-            <span class="num fin-val income">${eur(g.total)}</span></div></li>`).join('')}</ul>`
+
+      <section class="card fin-card" aria-label="Ganhos por tipo">
+        <h2>Ganhos por tipo</h2>
+        ${inCats.length ? `<div>${inCats.map(c => `<div class="pat-row"><span><b>${esc(c.name)}</b></span>
+            <span class="num"><b>${eur(c.v)}</b> <span class="muted">${n0(c.v / gIn * 100)}%</span></span>${bar(c.v, inCats[0].v, c.name === PATIENTS ? 'var(--brown)' : 'var(--terra)')}</div>`).join('')}</div>`
+          : '<p class="muted">Ainda sem ganhos neste mês.</p>'}
+      </section>
+
+      <section class="card fin-card" aria-label="Ganhos por paciente">
+        <div class="row-between"><h2>Pagamentos de pacientes</h2>${groups.length ? `<span class="pill num">${eur(sum(groups))}</span>` : ''}</div>
+        ${gross ? `<dl class="net-box">
+          <div><dt>Bruto</dt><dd class="num">${eur(gross)}</dd></div>
+          <div><dt>Segurança Social a pôr de parte <small>${n1(tx.ssPct)}% de ${n0(tx.ssBase)}% · trimestre ${esc(qLabel)}: ${eur(Math.round(qSS * 100) / 100)}</small></dt><dd class="num">−${eur(Math.round(ss * 100) / 100)}</dd></div>
+          <div><dt>IRS <small>retenção ${n1(tx.irsPct)}%</small></dt><dd class="num">−${eur(Math.round(irs * 100) / 100)}</dd></div>
+          <div class="net"><dt>Líquido estimado</dt><dd class="num">${eur(Math.round(net * 100) / 100)}</dd></div>
+        </dl>
+        <button type="button" class="link-btn net-edit" data-act="fin-tax">Estimativa. Alterar percentagens</button>` : ''}
+        ${groups.length ? `<div>${groups.map(g => `<div class="pat-row"><span><b>${esc(g.name)}</b> <span class="muted">· ${g.n} consulta${g.n > 1 ? 's' : ''}</span></span>
+            <span class="num"><b>${eur(g.total)}</b></span>${bar(g.total, pMax, 'var(--terra)')}</div>`).join('')}</div>`
           : '<p class="muted">Ainda sem consultas realizadas neste mês. As consultas que marcares como realizadas aparecem aqui.</p>'}
-        ${income.length ? `<h3 class="sub-title">Outros ganhos</h3><ul class="pend-list">${income.map(row).join('')}</ul>` : ''}
-        <button type="button" class="add-btn" data-act="fin-new" data-kind="income">+ Outro ganho</button>
       </section>
-      <section class="card pend pend-blue">
-        <div class="row-between"><h2>Despesas</h2>${expenses.length ? `<span class="pill num">${eur(gOut)}</span>` : ''}</div>
-        ${expenses.length ? `<ul class="pend-list">${expenses.map(row).join('')}</ul>` : '<p class="muted">Ainda sem despesas neste mês.</p>'}
-        <button type="button" class="btn full" data-act="fin-new" data-kind="expense">+ Despesa</button>
+
+      <section class="card fin-card" aria-label="Movimentos do mês">
+        <div class="row-between"><h2>Movimentos do mês</h2>${fin.length ? `<span class="pill num">${fin.length}</span>` : ''}</div>
+        ${fin.length ? `<ul class="tx-list">${fin.map(row).join('')}</ul>` : '<p class="muted">Ainda sem despesas nem outros ganhos neste mês.</p>'}
+        <div class="fin-actions">
+          <button type="button" class="btn ghost" data-act="fin-new" data-kind="income">+ Ganho</button>
+          <button type="button" class="btn" data-act="fin-new" data-kind="expense">+ Despesa</button>
+        </div>
       </section>
-      <p class="muted lib-hint">Toca numa despesa ou num ganho para o alterar ou apagar. Estes dados ficam só neste telemóvel.</p>`;
+      <p class="muted lib-hint">Toca num movimento para o alterar ou apagar. Estes dados ficam só neste telemóvel.</p>`;
+  }
+
+  async function taxEdit() {
+    const tx = await taxSettings();
+    const sh = ui.sheet(`
+      <h2 class="sheet-title">Descontos dos pagamentos</h2>
+      <p class="muted">Os valores dos pacientes são brutos. Aqui ficam os descontos usados para estimar o líquido. Confirma com a tua contabilista: por exemplo, no 1.º ano há isenção de Segurança Social e, abaixo de certo valor anual, podes pedir dispensa de retenção de IRS (põe 0).</p>
+      <form id="tax-form" novalidate>
+        <div class="grid2 tight">
+          <label class="lbl"><span>Segurança Social (%)</span><input class="field" id="tx-ss" inputmode="decimal" value="${inputVal(tx.ssPct)}"></label>
+          <label class="lbl"><span>Sobre (% do rendimento)</span><input class="field" id="tx-base" inputmode="decimal" value="${inputVal(tx.ssBase)}"></label>
+        </div>
+        <label class="lbl"><span>Retenção de IRS (%)</span><input class="field" id="tx-irs" inputmode="decimal" value="${inputVal(tx.irsPct)}"></label>
+        <p class="error" id="tx-err" hidden></p>
+        <div class="sheet-actions">
+          <button type="button" class="btn ghost" id="tx-reset">Repor valores</button>
+          <button type="submit" class="btn">Guardar</button>
+        </div>
+      </form>`);
+    const $ = q => sh.el.querySelector(q);
+    $('#tx-reset').addEventListener('click', async () => { await store.save('settings', { id: 'finance', ...TAX_DEFAULT }); sh.close(); rerender(); });
+    $('#tax-form').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const v = ['#tx-ss', '#tx-base', '#tx-irs'].map(q => calc.parse($(q).value));
+      if (v.some(x => !(x >= 0 && x <= 100))) { $('#tx-err').textContent = 'Usa números entre 0 e 100.'; $('#tx-err').hidden = false; return; }
+      await store.save('settings', { id: 'finance', ssPct: v[0], ssBase: v[1], irsPct: v[2] });
+      sh.close(); rerender();
+    });
   }
 
   function finEdit(f, kind) {
     kind = f ? f.kind : kind;
     const isExp = kind === 'expense';
+    const base = isExp ? CATS : INCOME_CATS;
+    const opts = f && f.cat && !base.includes(f.cat) ? [...base, f.cat] : base;   // tipo antigo fica disponível
     const today = DB.todayKey(), defDate = month === today.slice(0, 7) ? today : month + '-01';
     const sh = ui.sheet(`
       <h2 class="sheet-title">${f ? 'Editar' : 'Nova'} ${isExp ? 'despesa' : 'entrada de ganho'}</h2>
       <form id="fin-form" novalidate>
         <label class="lbl"><span>${isExp ? 'O que foi' : 'De onde veio'}</span>
-          <input class="field" id="fin-desc" autocomplete="off" placeholder="${isExp ? 'ex.: Renda do consultório' : 'ex.: Workshop'}" value="${f ? esc(f.desc || '') : ''}"></label>
+          <input class="field" id="fin-desc" autocomplete="off" placeholder="${isExp ? 'ex.: Supermercado' : 'ex.: Salário de dezembro'}" value="${f ? esc(f.desc || '') : ''}"></label>
         <div class="grid2 tight">
           <label class="lbl"><span>Valor (€)</span><input class="field" id="fin-amount" inputmode="decimal" autocomplete="off" value="${f ? money(f.amount) : ''}"></label>
           <label class="lbl"><span>Data</span><input class="field" type="date" id="fin-date" value="${esc(f ? f.date : defDate)}"></label>
         </div>
-        ${isExp ? `<label class="lbl"><span>Tipo</span><select class="field" id="fin-cat">
-          <option value="">—</option>${CATS.map(c => `<option ${f && f.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>` : ''}
+        <label class="lbl"><span>Tipo</span><select class="field" id="fin-cat">
+          <option value="">—</option>${opts.map(c => `<option ${f && f.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
         <p class="error" id="fin-err" hidden></p>
         <div class="sheet-actions">
           ${f ? '<button type="button" class="btn danger-ghost" id="fin-del">Apagar</button>' : '<button type="button" class="btn ghost" data-close>Cancelar</button>'}
@@ -546,7 +674,7 @@ DB.work = (function () {
       const desc = $('#fin-desc').value.trim(), amount = calc.parse($('#fin-amount').value), date = $('#fin-date').value;
       if (!(amount > 0)) return err('Indica o valor (ex.: 25 ou 12,90).');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return err('Escolhe a data.');
-      await store.save('finance', { ...(f || {}), kind, desc, amount, date, cat: isExp ? $('#fin-cat').value : '' });
+      await store.save('finance', { ...(f || {}), kind, desc, amount, date, cat: $('#fin-cat').value });
       month = date.slice(0, 7);
       sh.close(); rerender();
     });

@@ -111,3 +111,22 @@
 - A folha não tinha gordura: estimada pelas kcal ((kcal − 4P − 4H) ÷ 9, mínimo 0).
 - Cada alimento pode ter um tipo (Proteínas, Leguminosas, Hidratos, Legumes, Fruta, Laticínios, Gorduras, Outros).
   Nas sugestões, o tipo decide o papel do alimento; fruta, laticínios e "outros" não entram nas combinações.
+
+## Novo visual do ecrã Hoje e das Contas (dez. 2026)
+- Inspirado em planners (imagens da utilizadora), sem copiar marcas, textos ou fotos.
+- Hoje: saudação com relógio e frase do dia, "Progresso de hoje" (anel + legenda), consultas em linha do tempo,
+  tarefas, cartões pequenos (água com copos, passos, proteína, leitura, sono WHOOP, treino),
+  "Hábitos da semana" (grelha dos últimos 7 dias) e alimentação no fim.
+- Contas: quatro totais (ganhos, despesas, saldo, por receber), despesas por tipo (gráfico circular),
+  últimos 6 meses (ganhos vs despesas, média e comparação com o mês anterior), ganhos por paciente e movimentos do mês.
+- Mesma paleta; cartões mais claros com sombra leve e títulos em letra serifada (Fraunces). Escolha nossa, a confirmar.
+- Tipos de despesa (escolhidos pela utilizadora): Comida, Casa, Telemóvel, Subscrições, Gym, Roupa, Voos, Hotéis, Cursos,
+  Jantares, Multa ClassPass, Unhas, Compras girlie, Dia a dia, Transportes, Uber Eats.
+- Tipos de ganho: Salário, Prendas, Reembolsos (à mão) e "Pagamentos de pacientes individuais" (automático, das consultas realizadas).
+- Registos antigos com outros tipos mantêm o seu tipo.
+- "Quotas OPP" acrescentado aos tipos de despesa.
+- Os pagamentos de pacientes são brutos. Contas mostra bruto, Segurança Social, IRS e líquido estimado;
+  o "Saldo líquido" usa o líquido. Valores iniciais: SS 21,4% sobre 70% do rendimento; retenção de IRS 23%
+  (art. 151.º CIRS, desde 2025). São estimativas, alteráveis em "Alterar percentagens" (guardado em settings/finance).
+- A Segurança Social é paga de 3 em 3 meses: cada mês mostra o valor "a pôr de parte" e a soma do trimestre
+  (jan–mar, abr–jun, jul–set, out–dez). O pagamento não se regista como despesa (já está descontado).
