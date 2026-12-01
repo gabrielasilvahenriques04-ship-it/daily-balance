@@ -130,3 +130,11 @@
   (art. 151.º CIRS, desde 2025). São estimativas, alteráveis em "Alterar percentagens" (guardado em settings/finance).
 - A Segurança Social é paga de 3 em 3 meses: cada mês mostra o valor "a pôr de parte" e a soma do trimestre
   (jan–mar, abr–jun, jul–set, out–dez). O pagamento não se regista como despesa (já está descontado).
+
+## Plano de Hoje e de Amanhã (dez. 2026)
+- Dois cartões no ecrã Hoje, como nos planners: linha do tempo do dia com hora, visto e foto.
+- Cada item tem tipo (Refeição, Treino, Trabalho, Estudo, Cuidar de mim, Outro), hora, hora de fim opcional e foto opcional.
+- A foto é tirada ou escolhida no telemóvel, reduzida (máx. 720 px) e guardada só no telemóvel (coleção "agenda"; entra na cópia de segurança).
+- As consultas desse dia aparecem na linha do tempo (só para ver; alteram-se no Work). O cartão separado de consultas saiu.
+- Numa refeição pode escolher-se uma receita do ebook (procurar pelo nome): o nome e a foto vêm da receita importada.
+  A foto não é copiada (o item guarda só o id da receita) e nunca vai para o repositório. Foto própria continua opcional.
