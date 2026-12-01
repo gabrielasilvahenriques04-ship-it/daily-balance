@@ -1077,3 +1077,10 @@ a.card.jr-dash { display: grid; gap: 12px; text-decoration: none; color: var(--i
 .bk-dash .bk-cover.sm { height: 96px; }
 @media (max-width: 370px) { .bk-cover.lg { height: 138px; } }
 .bk-chips[hidden] { display: none; }
+/* Calendário do iPhone */
+.cal-ico { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: -4px; }
+.appt-links { display: flex; align-items: center; gap: 4px; }
+.appt-links .link-btn { min-height: 36px; padding: 0 6px; }
+.cal-btn { gap: 8px; background: #fff; color: var(--brown); }
+.plan-foot { align-items: center; }
+.plan-foot .link-btn { font-size: 14px; }
