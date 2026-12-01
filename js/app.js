@@ -169,8 +169,6 @@
         <p class="muted dash-sub">Cheio: cumprido · vazio: por cumprir · tracinho: não conta nesse dia</p>
       </a>
 
-      ${DB.food.energyCard(t, goals, { link: true })}
-
       ${challenges.length ? `<a class="card tap ch-mini dash-ch" href="#habitos" data-open="desafios" aria-label="Desafios">
         <div class="dash-tile-head">${ico('flower', 'tone-pink')}<h2>Desafios</h2></div>
         <ul class="ex-list">${challenges.map(r => `<li><span>${esc(r.ch.name)}</span>
