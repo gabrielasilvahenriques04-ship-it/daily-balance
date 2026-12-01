@@ -80,6 +80,9 @@
 - Objetivos: sono 7 h e strain 10 (alteráveis); contam no indicador, calendário e desafios a partir do dia em que se liga.
 - Treinos: juntam-se à sessão registada nesse dia (acrescentam duração e strain); sem sessão nesse dia, é criada uma.
 - O acesso à WHOOP não entra na cópia de segurança.
+- (Pedido novo) Sem servidor, os dados entram pelo ficheiro de exportação da WHOOP (email): botão "Importar ficheiro da WHOOP".
+  Lê sono (sem sestas, no dia em que acorda), recuperação (%), strain, VFC e FC em repouso; treinos opcionais (juntam-se à sessão do dia).
+  Os objetivos de sono e strain contam a partir do primeiro dia importado. Reimportar não duplica.
 
 ## Work: agenda de consultas (dez. 2026)
 - Separador "Work" com vista diária e semanal; cada consulta tem data, hora, pessoa e valor.

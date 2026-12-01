@@ -57,6 +57,7 @@
       ${await DB.todos.todayCardHTML()}
 
       ${st.whoop ? `<a class="card tap whoop-mini" href="#habitos" data-open="passos" aria-label="Sono e atividade (WHOOP)">
+        ${st.whoop.recovery != null ? `<div class="row-between"><h2>Recuperação</h2><span class="num muted">${DB.whoop.recHTML(st.whoop.recovery)}</span></div>` : ''}
         <div class="row-between"><h2>Sono</h2><span class="num muted"><b>${DB.whoop.hm(st.whoop.sleepMin || 0)}</b> / ${n1(settings.sleepGoalH || 7)} h</span></div>
         ${bar((st.whoop.sleepMin || 0) / 60, settings.sleepGoalH || 7, (st.whoop.sleepMin || 0) / 60 >= (settings.sleepGoalH || 7) ? 'var(--brown)' : 'var(--blue)')}
         <div class="row-between"><h2>Atividade</h2><span class="num muted"><b>${st.whoop.strain == null ? '—' : n1(st.whoop.strain)}</b> / ${n1(settings.strainGoal || 10)} strain</span></div>

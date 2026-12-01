@@ -27,7 +27,7 @@ DB.stats = (function () {
         k, hasFood: food.length > 0, t,
         water: (D.water[k] || []).reduce((s, x) => s + x.ml, 0), hasWater: (D.water[k] || []).length > 0,
         steps: D.steps[k] ? D.steps[k][0].steps : 0, hasSteps: !!D.steps[k],
-        sleepMin: D.whoop[k] ? D.whoop[k][0].sleepMin || 0 : null, strain: D.whoop[k] ? D.whoop[k][0].strain : null,
+        sleepMin: D.whoop[k] ? D.whoop[k][0].sleepMin || 0 : null, strain: D.whoop[k] ? D.whoop[k][0].strain : null, recovery: D.whoop[k] ? D.whoop[k][0].recovery ?? null : null,
         sessions: w.length, minutes: w.reduce((s, x) => s + (x.durationMin || 0), 0), volume: w.reduce((s, x) => s + calc.workoutVolume(x), 0),
         workouts: w, pages: rd.byBook.reduce((s, b) => s + b.pages, 0), readMin: rd.byBook.reduce((s, b) => s + b.minutes, 0),
         read: rd.any, readMet: rd.met,
@@ -46,6 +46,7 @@ DB.stats = (function () {
       steps: avg(rows.filter(r => r.hasSteps).map(r => r.steps)),
       sleep: avg(rows.filter(r => r.sleepMin).map(r => r.sleepMin / 60)),
       strain: avg(rows.filter(r => r.strain != null).map(r => r.strain)),
+      recovery: avg(rows.filter(r => r.recovery != null).map(r => r.recovery)),
       stepsMet: rows.filter(r => r.steps >= (D.settings.stepsGoal || 10000)).length,
       water: avg(wd.map(r => r.water)), waterMet: rows.filter(r => r.water >= D.settings.waterMl).length,
       sessions: rows.reduce((s, r) => s + r.sessions, 0), minutes: rows.reduce((s, r) => s + r.minutes, 0),
@@ -116,6 +117,7 @@ DB.stats = (function () {
         <div class="kpi"><span>Passos médios</span><b class="num">${cur.steps == null ? '—' : n0(cur.steps)}</b>${delta(cur.steps, prev.steps, '')}</div>
         ${cur.sleep != null || prev.sleep != null ? `<div class="kpi"><span>Sono médio (WHOOP)</span><b class="num">${cur.sleep == null ? '—' : n1(cur.sleep) + ' h'}</b>${delta(cur.sleep, prev.sleep, ' h', 1)}</div>
         <div class="kpi"><span>Strain médio (WHOOP)</span><b class="num">${cur.strain == null ? '—' : n1(cur.strain)}</b>${delta(cur.strain, prev.strain, '', 1)}</div>` : ''}
+        ${cur.recovery != null || prev.recovery != null ? `<div class="kpi"><span>Recuperação média (WHOOP)</span><b class="num">${cur.recovery == null ? '—' : n0(cur.recovery) + '%'}</b>${delta(cur.recovery, prev.recovery, '%')}</div>` : ''}
         <div class="kpi"><span>Treinos</span><b class="num">${cur.sessions} · ${n0(cur.minutes)} min</b>${delta(cur.sessions, prev.sessions, '')}</div>
         <div class="kpi"><span>Dias com leitura</span><b class="num">${cur.readDays} de ${period}</b>${delta(cur.readDays, prev.readDays, '')}</div>
         <div class="kpi"><span>Objetivos por dia</span><b class="num">${goalsAvg == null ? '—' : n1(goalsAvg)}</b><span class="delta">média de objetivos cumpridos</span></div>
@@ -245,11 +247,11 @@ DB.stats = (function () {
     const n = Math.round((DB.keyToDate(today) - DB.keyToDate(all[0])) / 86400000) + 1;
     const sum = await summarize(days(today, n), D);
     const dec = v => String(Math.round(v * 10) / 10).replace('.', ',');
-    const head = ['data', 'kcal_rotulo', 'kcal_macros', 'proteina_g', 'hidratos_g', 'gordura_g', 'agua_ml', 'passos', 'sono_h', 'strain', 'treinos', 'treino_min', 'volume_kg', 'paginas', 'leitura_min', 'objetivos_cumpridos', 'objetivos_total'];
+    const head = ['data', 'kcal_rotulo', 'kcal_macros', 'proteina_g', 'hidratos_g', 'gordura_g', 'agua_ml', 'passos', 'sono_h', 'strain', 'recuperacao_pct', 'treinos', 'treino_min', 'volume_kg', 'paginas', 'leitura_min', 'objetivos_cumpridos', 'objetivos_total'];
     const lines = [head.join(';')];
     for (const r of sum.rows) {
       const st = await DB.habits.dayStatus(r.k);
-      lines.push([r.k, dec(calc.mainKcal(r.t)), dec(r.t.kcalMacros), dec(r.t.protein), dec(r.t.carbs), dec(r.t.fat), r.water, r.steps, r.sleepMin == null ? '' : dec(r.sleepMin / 60), r.strain == null ? '' : dec(r.strain),
+      lines.push([r.k, dec(calc.mainKcal(r.t)), dec(r.t.kcalMacros), dec(r.t.protein), dec(r.t.carbs), dec(r.t.fat), r.water, r.steps, r.sleepMin == null ? '' : dec(r.sleepMin / 60), r.strain == null ? '' : dec(r.strain), r.recovery == null ? '' : dec(r.recovery),
         r.sessions, r.minutes, dec(r.volume), r.pages, r.readMin, st.done, st.total].join(';'));
     }
     const saved = await saveFile(`daily-balance-resumo-${today}.csv`, '﻿' + lines.join('\n'), 'text/csv');
