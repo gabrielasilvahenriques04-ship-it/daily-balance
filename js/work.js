@@ -33,13 +33,16 @@ DB.work = (function () {
     return all.filter(a => a.date >= from && a.date <= to).sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b));
   }
 
+  /* Nota de consulta por enviar: consultas realizadas ou cujo dia já chegou, sem nota enviada */
+  const needsNote = a => !a.noteSent && (a.done || a.date <= DB.todayKey());
+
   const totals = list => {
     const done = list.filter(a => a.done);
     return {
       n: list.length, done: done.length,
       earned: done.reduce((s, a) => s + (a.price || 0), 0),
       expected: list.reduce((s, a) => s + (a.price || 0), 0),
-      notes: done.filter(a => !a.noteSent).length,
+      notes: list.filter(needsNote).length,
       unconfirmed: list.filter(a => !a.confirmed && !a.done).length,
       unpaid: list.filter(a => !a.paid && (a.done || a.confirmed)).length,
     };
@@ -103,12 +106,12 @@ DB.work = (function () {
           <span class="appt-time num">${esc(a.time || '--:--')}</span>
           <span class="appt-name"><b>${esc(a.client)}</b>
             <span class="muted">${a.done ? 'Realizada' : 'Toca quando acontecer'}</span></span>
-          <span class="appt-val num">${a.done ? '+' + eur(a.price) : eur(a.price)}</span>
+          <span class="appt-val num">${a.prepaid ? '<span class="prepaid">Já pagou</span>' : a.done ? '+' + eur(a.price) : eur(a.price)}</span>
         </button>
         <div class="appt-foot">
           <div class="appt-tasks">
             ${task(a, 'confirmed', 'Horário confirmado', 'Confirmar horário')}
-            ${task(a, 'paid', 'Pago', 'Por pagar')}
+            ${a.prepaid ? '' : task(a, 'paid', 'Pago', 'Por pagar')}
             ${task(a, 'noteSent', 'Nota de consulta enviada', 'Nota de consulta a enviar')}
           </div>
           <button type="button" class="link-btn" data-act="edit" data-id="${esc(a.id)}">Editar</button>
@@ -164,14 +167,14 @@ DB.work = (function () {
   /* ---------- PENDENTES ----------
      Mensagens para confirmar horário: consultas das próximas 2 semanas ainda sem confirmação.
      Por pagar: consultas confirmadas ou realizadas ainda sem pagamento.
-     Notas a enviar: consultas realizadas sem nota enviada. */
+     Notas a enviar: todas as consultas realizadas ou já passadas sem nota enviada (sem limite de datas). */
   async function pendingHTML() {
     const today = DB.todayKey(), all = await store.all(COL);
     const sort = l => l.sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b));
     const when = a => `${ui.shortDate(a.date)}${a.time ? ' · ' + a.time : ''}`;
     const toConfirm = sort(all.filter(a => !a.confirmed && !a.done && a.date >= today && a.date <= DB.shiftKey(today, 13)));
     const toPay = sort(all.filter(a => !a.paid && (a.done || a.confirmed)));
-    const notes = sort(all.filter(a => a.done && !a.noteSent));
+    const notes = sort(all.filter(needsNote));
     const owed = toPay.reduce((s, a) => s + (a.price || 0), 0);
     const row = (a, field, extra = '') => `<li>
         <button type="button" class="pend-row" data-act="flag" data-field="${field}" data-id="${esc(a.id)}" aria-pressed="false">
@@ -322,6 +325,7 @@ DB.work = (function () {
         <label class="lbl"><span>Valor da consulta (€)</span>
           <input class="field" id="ap-price" inputmode="decimal" autocomplete="off" value="${st.price === '' ? '' : money(st.price)}">
           <span class="muted small-note" id="ap-price-note"></span></label>
+        <label class="check"><input type="checkbox" id="ap-prepaid" ${st.prepaid ? 'checked' : ''}> Já pagou (consulta remarcada)</label>
         ${a ? '' : `<label class="lbl"><span>Repetir à mesma hora</span>
           <select class="field" id="ap-rep">
             <option value="1">Só esta vez</option>
@@ -339,6 +343,9 @@ DB.work = (function () {
     if (!a) setTimeout(() => $('#ap-name').focus(), 250);
     let chosen = a && a.clientId ? clients.find(c => c.id === a.clientId) || null : null;
     let priceTouched = !!a;   // ao editar, não muda o valor que já lá está
+    // remarcação já paga: não pede valor (não conta outra vez como ganho nem como dívida)
+    const syncPrepaid = () => { const on = $('#ap-prepaid').checked; $('#ap-price').disabled = on; $('#ap-price').closest('.lbl').classList.toggle('off', on); };
+    $('#ap-prepaid').addEventListener('change', syncPrepaid); syncPrepaid();
     $('#ap-price').addEventListener('input', () => { priceTouched = true; $('#ap-price-note').textContent = ''; });
     const pick = c => {
       chosen = c;
@@ -381,7 +388,8 @@ DB.work = (function () {
       let c = chosen && norm(chosen.name) === norm(client) ? chosen : null;
       if (!c) { const m = clients.filter(x => norm(x.name) === norm(client)); if (m.length === 1) c = m[0]; }
       const d = $('#ap-date').value, time = $('#ap-time').value;
-      const pv = $('#ap-price').value.trim(), price = pv === '' ? 0 : calc.parse(pv);
+      const prepaid = $('#ap-prepaid').checked;
+      const pv = prepaid ? '' : $('#ap-price').value.trim(), price = pv === '' ? 0 : calc.parse(pv);
       if (!client) return err('Escreve o nome.');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return err('Escolhe a data.');
       if (!(price >= 0)) return err('O valor tem de ser um número (ex.: 38,50).');
@@ -389,8 +397,12 @@ DB.work = (function () {
       if (!c && pv !== '' && !clients.some(x => norm(x.name) === norm(client))) c = await store.save('clients', { name: client, price });
       const reps = a ? 1 : Number($('#ap-rep').value) || 1;
       for (let i = 0; i < reps; i++) {
-        const k = DB.shiftKey(d, 7 * i), base = { client, clientId: c ? c.id : null, date: k, time, price };
-        await store.save(COL, i === 0 && a ? { ...a, ...base } : { ...base, done: false, confirmed: false, paid: false, noteSent: false });
+        // só a primeira consulta é a remarcada (já paga); as repetições seguintes têm o valor normal da pessoa
+        const pp = prepaid && i === 0, normal = c ? c.price : 0;
+        const k = DB.shiftKey(d, 7 * i), base = { client, clientId: c ? c.id : null, date: k, time,
+          price: pp ? 0 : (prepaid ? normal : price), prepaid: pp };
+        if (pp) base.paid = true; else if (a && a.prepaid) base.paid = false;
+        await store.save(COL, i === 0 && a ? { ...a, ...base } : { done: false, confirmed: false, paid: false, noteSent: false, ...base });
       }
       date = d;
       sh.close(); rerender();

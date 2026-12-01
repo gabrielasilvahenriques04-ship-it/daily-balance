@@ -644,3 +644,6 @@ a.card.tap.work-mini { display: grid; gap: 6px; background: var(--baby-pink); bo
 }
 @keyframes bloom-in { from { opacity: 0; transform: translate(-50%, 16px); } }
 @keyframes bloom-grow { from { transform: scale(.2); } }
+/* Work: remarcação já paga */
+.prepaid { font-size: 13px; font-weight: 700; color: var(--brown); background: var(--pink-soft); border-radius: 99px; padding: 3px 10px; white-space: nowrap; }
+.lbl.off .field { opacity: .45; }
