@@ -213,6 +213,7 @@ DB.work = (function () {
     if (act === 'm-prev' || act === 'm-next') { month = shiftMonth(month, act === 'm-next' ? 1 : -1); return rerender(); }
     if (act === 'fin-new') return finEdit(null, b.dataset.kind);
     if (act === 'fin-tax') return taxEdit();
+    if (act === 'fin-budget') return budgetEdit();
     if (act === 'fin-edit') return finEdit(await store.get('finance', id));
     if (act === 'new') return edit(null, b.dataset.date || (mode === 'dia' ? date : null));
     if (act === 'edit') return edit(await store.get(COL, id));
@@ -473,7 +474,9 @@ DB.work = (function () {
      Segurança Social: 21,4% sobre 70% do rendimento; IRS: retenção na fonte de 23% (art. 151.º CIRS, desde 2025).
      São estimativas: a utilizadora pode alterá-las (ex.: isenção no 1.º ano ou dispensa de retenção). */
   const TAX_DEFAULT = { ssPct: 21.4, ssBase: 70, irsPct: 23 };
-  const taxSettings = async () => ({ ...TAX_DEFAULT, ...((await store.get('settings', 'finance')) || {}) });
+  // Orçamento: meta de poupança mensal e tipos de despesa que são custos fixos (alteráveis)
+  const FIXED_DEFAULT = ['Casa', 'Telemóvel', 'Subscrições', 'Gym', 'Quotas OPP', 'Transportes'];
+  const taxSettings = async () => ({ ...TAX_DEFAULT, savingsGoal: 0, savingsStart: 0, fixedCats: FIXED_DEFAULT, ...((await store.get('settings', 'finance')) || {}) });
 
   async function financeHTML() {
     const [y, m] = month.split('-').map(Number);
@@ -484,7 +487,7 @@ DB.work = (function () {
     const allFin = await store.all('finance');
     const appts = allAppts.filter(inMonth);
     const fin = allFin.filter(inMonth).sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || '').localeCompare(a.createdAt || ''));
-    const income = fin.filter(f => f.kind === 'income'), expenses = fin.filter(f => f.kind === 'expense');
+    const income = fin.filter(f => f.kind === 'income'), expenses = fin.filter(f => f.kind === 'expense'), savings = fin.filter(f => f.kind === 'saving');
     // ganhos por paciente
     const by = new Map();
     appts.forEach(a => {
@@ -502,7 +505,8 @@ DB.work = (function () {
     const qGross = allAppts.filter(a => qMonths.includes(a.date.slice(0, 7))).reduce((s, a) => s + a.price, 0);
     const qSS = qGross * tx.ssBase / 100 * tx.ssPct / 100;
     const qLabel = `${mLabel(qMonths[0], { month: 'short' })}–${mLabel(qMonths[2], { month: 'short' })}`.replace(/\./g, '');
-    const bal = gIn - ss - irs - gOut;   // saldo com os pagamentos de pacientes já sem descontos (estimativa)
+    const saved = sum(savings);
+    const bal = gIn - ss - irs - gOut - saved;   // o que sobra: ganhos líquidos (estimativa) − despesas − poupança
     const owed = appts.filter(a => !a.paid).reduce((s, a) => s + (a.price || 0), 0);
 
     // Ganhos por tipo: pagamentos de pacientes (automático, das consultas) + tipos escolhidos à mão
@@ -540,12 +544,51 @@ DB.work = (function () {
     const avgOut = withData.length ? withData.reduce((s, x) => s + x.o, 0) / withData.length : 0;
     const prev = trend[4].o, vsPrev = prev > 0 ? (gOut - prev) / prev * 100 : null;
 
+    // ---- Quanto posso gastar: média líquida dos 3 meses anteriores − custos fixos − meta de poupança ----
+    const keep = 1 - tx.ssBase * tx.ssPct / 1e4 - tx.irsPct / 100;   // parte que fica dos pagamentos de pacientes
+    const inMM = mm => r => r.date && r.date.slice(0, 7) === mm;
+    const netOf = mm => allAppts.filter(inMM(mm)).reduce((s, a) => s + a.price, 0) * keep
+      + allFin.filter(f => f.kind === 'income' && inMM(mm)(f)).reduce((s, f) => s + f.amount, 0);
+    const fixed = new Set(tx.fixedCats);
+    const catOf = (mm, pred) => allFin.filter(f => f.kind === 'expense' && inMM(mm)(f) && pred(f)).reduce((s, f) => s + f.amount, 0);
+    let ref = [1, 2, 3].map(i => shiftMonth(month, -i)).filter(mm => netOf(mm) > 0);
+    const refNote = ref.length ? `média de ${ref.length} ${ref.length > 1 ? 'meses' : 'mês'}` : 'este mês';
+    if (!ref.length) ref = [month];
+    const avg = f => ref.reduce((s, mm) => s + f(mm), 0) / ref.length;
+    const avgNet = avg(netOf), avgFixed = avg(mm => catOf(mm, f => fixed.has(f.cat)));
+    const free = avgNet - avgFixed - tx.savingsGoal;
+    const varSpent = expenses.filter(f => !fixed.has(f.cat)).reduce((s, f) => s + f.amount, 0);
+    const leftVar = free - varSpent;
+    const isNow = month === DB.todayKey().slice(0, 7);
+    const daysLeft = isNow ? new Date(y, m, 0).getDate() - new Date().getDate() + 1 : 0;
+
+    // ---- Dicas, a partir dos gastos variáveis ----
+    const varByCat = new Map();
+    expenses.filter(f => !fixed.has(f.cat)).forEach(f => varByCat.set(f.cat || 'Sem tipo', (varByCat.get(f.cat || 'Sem tipo') || 0) + f.amount));
+    const prevRef = [1, 2, 3].map(i => shiftMonth(month, -i));
+    const catAvg = c => prevRef.reduce((s, mm) => s + catOf(mm, f => (f.cat || 'Sem tipo') === c), 0) / 3;
+    const tips = [];
+    const r5 = v => Math.round(v / 5) * 5;
+    [...varByCat.entries()].map(([c, v]) => ({ c, v, a: catAvg(c) })).filter(x => x.a > 0 && x.v > x.a * 1.2 && x.v - x.a >= 10)
+      .sort((a, b) => (b.v - b.a) - (a.v - a.a)).slice(0, 2)
+      .forEach(x => tips.push(`<b>${esc(x.c)}</b>: já vais em ${eur(x.v)} este mês, mais ${n0((x.v / x.a - 1) * 100)}% do que costumas (${eur(Math.round(x.a))}).`));
+    const top = [...varByCat.entries()].sort((a, b) => b[1] - a[1])[0];
+    if (top && top[1] >= 20 && !tips.some(t => t.includes(`<b>${esc(top[0])}</b>`))) tips.push(`O teu maior gasto variável é <b>${esc(top[0])}</b> (${eur(top[1])}). Gastar menos um quarto aqui poupa cerca de ${eur(r5(top[1] * .25))} por mês, ${eur(r5(top[1] * .25 * 12))} por ano.`);
+    const ue = expenses.filter(f => f.cat === 'Uber Eats'), jt = expenses.filter(f => f.cat === 'Jantares');
+    if (ue.length && !tips.some(t => t.includes('<b>Uber Eats</b>'))) { const each = sum(ue) / ue.length; tips.push(`Uber Eats: ${ue.length} ${ue.length > 1 ? 'pedidos' : 'pedido'} este mês, cerca de ${eur(Math.round(each))} cada. Trocar um pedido por semana por uma receita do ebook poupa perto de ${eur(r5(each * 4 * .6))} por mês.`); }
+    else if (sum(jt) >= 40) tips.push(`Jantares fora: ${eur(sum(jt))} este mês. Um jantar em casa por semana com amigas também conta como programa.`);
+    const subs = sum(expenses.filter(f => f.cat === 'Subscrições'));
+    if (subs > 0) tips.push(`Subscrições: ${eur(subs)} este mês. Revê se usas todas; cancelar uma de ${eur(10)} são ${eur(120)} por ano.`);
+    if (expenses.some(f => f.cat === 'Compras girlie' || f.cat === 'Roupa')) tips.push('Compras girlie e roupa: experimenta a regra das 48 horas. Guarda no carrinho e decide só 2 dias depois.');
+    if (tx.savingsGoal > 0 && saved < tx.savingsGoal) tips.push(`Paga-te primeiro: transfere os ${eur(tx.savingsGoal - saved)} que faltam para a poupança logo que recebas, antes dos outros gastos.`);
+    if (!tx.savingsGoal) tips.push('Define uma meta de poupança mensal (mesmo pequena, como 10% do que ganhas) para a app calcular quanto podes gastar.');
+
     const row = f => `<li><button type="button" class="tx-row" data-act="fin-edit" data-id="${esc(f.id)}">
-        <span class="tx-ico ${f.kind}" aria-hidden="true">${f.kind === 'expense' ? '−' : '+'}</span>
-        <span class="tx-main"><b>${esc(f.desc || (f.kind === 'income' ? 'Ganho' : 'Despesa'))}</b>
+        <span class="tx-ico ${f.kind}" aria-hidden="true">${f.kind === 'expense' ? '−' : f.kind === 'saving' ? '↗' : '+'}</span>
+        <span class="tx-main"><b>${esc(f.desc || (f.kind === 'income' ? 'Ganho' : f.kind === 'saving' ? 'Poupança' : 'Despesa'))}</b>
           <span class="muted">${esc(ui.shortDate(f.date))}${f.cat ? ' · ' + esc(f.cat) : ''}</span></span>
-        <span class="tx-amt"><span class="num ${f.kind}">${f.kind === 'expense' ? '−' : '+'}${eur(f.amount)}</span>
-          <span class="tx-type ${f.kind}">${f.kind === 'expense' ? 'Despesa' : 'Ganho'}</span></span></button></li>`;
+        <span class="tx-amt"><span class="num ${f.kind}">${f.kind === 'income' ? '+' : '−'}${eur(f.amount)}</span>
+          <span class="tx-type ${f.kind}">${f.kind === 'expense' ? 'Despesa' : f.kind === 'saving' ? 'Poupança' : 'Ganho'}</span></span></button></li>`;
     const ic = (p, tone) => `<span class="dash-ico tone-${tone}" aria-hidden="true"><svg viewBox="0 0 24 24">${p}</svg></span>`;
     const pMax = groups.length ? groups[0].total : 1;
     return `
@@ -557,9 +600,45 @@ DB.work = (function () {
       <dl class="fin-kpis">
         <div class="fin-kpi">${ic('<path d="M12 19V5M6 11l6-6 6 6"/>', 'pink')}<dt>Ganhos (bruto)</dt><dd class="num">${eur(gIn)}</dd></div>
         <div class="fin-kpi">${ic('<path d="M12 5v14M6 13l6 6 6-6"/>', 'blue')}<dt>Despesas</dt><dd class="num">${eur(gOut)}</dd></div>
-        <div class="fin-kpi bal">${ic('<rect x="3.5" y="6.5" width="17" height="12" rx="2.5"/><path d="M16 12.5h1.5M3.5 10h17"/>', 'beet')}<dt>Saldo líquido</dt><dd class="num ${bal < 0 ? 'neg' : ''}">${bal < 0 ? '−' : ''}${eur(Math.abs(bal))}</dd></div>
+        <div class="fin-kpi bal">${ic('<rect x="3.5" y="6.5" width="17" height="12" rx="2.5"/><path d="M16 12.5h1.5M3.5 10h17"/>', 'beet')}<dt>Sobra do mês</dt><dd class="num ${bal < 0 ? 'neg' : ''}">${bal < 0 ? '−' : ''}${eur(Math.abs(bal))}</dd></div>
         <div class="fin-kpi">${ic('<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>', 'green')}<dt>Por receber</dt><dd class="num">${eur(owed)}</dd></div>
       </dl>
+
+      <section class="card fin-card fin-budget" aria-label="Quanto posso gastar">
+        <div class="row-between"><h2>Quanto posso gastar</h2><button type="button" class="link-btn" data-act="fin-budget">Ajustar</button></div>
+        ${avgNet > 0 ? `<div class="budget-main">
+            <div><span class="muted">Livre por mês</span><b class="num ${free < 0 ? 'neg' : ''}">${free < 0 ? '−' : ''}${eur(Math.abs(Math.round(free)))}</b></div>
+            <div><span class="muted">${isNow ? 'Ainda podes gastar' : 'Sobrou'}</span><b class="num ${leftVar < 0 ? 'neg' : ''}">${leftVar < 0 ? '−' : ''}${eur(Math.abs(Math.round(leftVar)))}</b></div>
+          </div>
+          ${bar(varSpent, Math.max(free, 1), varSpent > free ? '#C65A46' : 'var(--terra)')}
+          <p class="muted budget-note">${isNow && leftVar > 0 ? `Cerca de <b class="num">${eur(Math.floor(leftVar / daysLeft))}</b> por dia até ao fim do mês. ` : ''}${leftVar < 0 ? 'Já passaste o valor livre deste mês. ' : ''}Já gastaste ${eur(varSpent)} em gastos variáveis.</p>
+          <dl class="budget-calc">
+            <div><dt>Ganhos líquidos (${esc(refNote)})</dt><dd class="num">${eur(Math.round(avgNet))}</dd></div>
+            <div><dt>− Custos fixos</dt><dd class="num">${eur(Math.round(avgFixed))}</dd></div>
+            <div><dt>− Meta de poupança</dt><dd class="num">${eur(tx.savingsGoal)}</dd></div>
+            <div class="net"><dt>= Livre para gastar</dt><dd class="num">${eur(Math.round(free))}</dd></div>
+          </dl>`
+          : '<p class="muted">Quando houver ganhos registados, a app calcula quanto podes gastar por mês.</p>'}
+      </section>
+
+      <section class="card fin-card fin-save" aria-label="Poupança">
+        <div class="row-between"><h2>Poupança</h2><button type="button" class="link-btn" data-act="fin-budget">${tx.savingsGoal ? 'Ajustar' : 'Definir meta'}</button></div>
+        <div class="save-row">
+          <div class="dash-tile-ring">${ui.ring(saved, tx.savingsGoal || 1, { size: 78, stroke: 8, color: 'var(--c-green)', track: '#E8EFDD' })}
+            <span class="ring-center num">${tx.savingsGoal ? n0(ui.pct(saved, tx.savingsGoal) * 100) + '%' : '–'}</span></div>
+          <div class="save-side">
+            <p class="num"><b>${eur(saved)}</b> <span class="muted">${tx.savingsGoal ? `de ${eur(tx.savingsGoal)} este mês` : 'este mês'}</span></p>
+            <p class="muted">Total poupado: <b class="num">${eur((tx.savingsStart || 0) + sum(allFin.filter(f => f.kind === 'saving')))}</b></p>
+            ${tx.savingsStart ? `<p class="muted save-start">inclui ${eur(tx.savingsStart)} que já tinhas</p>` : `<button type="button" class="link-btn" data-act="fin-budget">+ Juntar a poupança que já tens</button>`}
+          </div>
+        </div>
+        <button type="button" class="btn full" data-act="fin-new" data-kind="saving">+ Pôr na poupança</button>
+      </section>
+
+      ${tips.length ? `<section class="card fin-card fin-tips" aria-label="Dicas para poupar">
+        <h2>Dicas para poupar</h2>
+        <ul class="tips">${tips.slice(0, 4).map(t => `<li>${t}</li>`).join('')}</ul>
+      </section>` : ''}
 
       <section class="card fin-card" aria-label="Despesas por tipo">
         <h2>Despesas por tipo</h2>
@@ -609,6 +688,7 @@ DB.work = (function () {
         <div class="fin-actions">
           <button type="button" class="btn ghost" data-act="fin-new" data-kind="income">+ Ganho</button>
           <button type="button" class="btn" data-act="fin-new" data-kind="expense">+ Despesa</button>
+          <button type="button" class="btn ghost fin-save-btn" data-act="fin-new" data-kind="saving">+ Poupança</button>
         </div>
       </section>
       <p class="muted lib-hint">Toca num movimento para o alterar ou apagar. Estes dados ficam só neste telemóvel.</p>`;
@@ -632,33 +712,65 @@ DB.work = (function () {
         </div>
       </form>`);
     const $ = q => sh.el.querySelector(q);
-    $('#tx-reset').addEventListener('click', async () => { await store.save('settings', { id: 'finance', ...TAX_DEFAULT }); sh.close(); rerender(); });
+    $('#tx-reset').addEventListener('click', async () => { const cur = (await store.get('settings', 'finance')) || { id: 'finance' }; await store.save('settings', { ...cur, ...TAX_DEFAULT }); sh.close(); rerender(); });
     $('#tax-form').addEventListener('submit', async ev => {
       ev.preventDefault();
       const v = ['#tx-ss', '#tx-base', '#tx-irs'].map(q => calc.parse($(q).value));
       if (v.some(x => !(x >= 0 && x <= 100))) { $('#tx-err').textContent = 'Usa números entre 0 e 100.'; $('#tx-err').hidden = false; return; }
-      await store.save('settings', { id: 'finance', ssPct: v[0], ssBase: v[1], irsPct: v[2] });
+      const cur = (await store.get('settings', 'finance')) || { id: 'finance' };
+      await store.save('settings', { ...cur, ssPct: v[0], ssBase: v[1], irsPct: v[2] });
+      sh.close(); rerender();
+    });
+  }
+
+  async function budgetEdit() {
+    const tx = await taxSettings();
+    let fixedSel = new Set(tx.fixedCats);
+    const sh = ui.sheet(`
+      <h2 class="sheet-title">Poupança e custos fixos</h2>
+      <form id="bd-form" novalidate>
+        <label class="lbl"><span>Meta de poupança por mês (€)</span><input class="field" id="bd-goal" inputmode="decimal" placeholder="ex.: 200" value="${tx.savingsGoal ? inputVal(tx.savingsGoal) : ''}"></label>
+        <label class="lbl"><span>Poupança que já tens (€)</span><input class="field" id="bd-start" inputmode="decimal" placeholder="ex.: 3500" value="${tx.savingsStart ? inputVal(tx.savingsStart) : ''}"></label>
+        <p class="muted">Custos fixos: o que pagas todos os meses. O resto conta como gasto variável.</p>
+        <div class="chips" id="bd-fixed">${CATS.map(c => `<button type="button" class="chip" data-c="${esc(c)}" aria-pressed="${fixedSel.has(c)}">${esc(c)}</button>`).join('')}</div>
+        <p class="error" id="bd-err" hidden></p>
+        <div class="sheet-actions"><button type="button" class="btn ghost" data-close>Cancelar</button><button type="submit" class="btn">Guardar</button></div>
+      </form>`);
+    const $ = q => sh.el.querySelector(q);
+    $('#bd-fixed').addEventListener('click', e => {
+      const b = e.target.closest('[data-c]'); if (!b) return;
+      const c = b.dataset.c; fixedSel.has(c) ? fixedSel.delete(c) : fixedSel.add(c);
+      b.setAttribute('aria-pressed', fixedSel.has(c));
+    });
+    $('#bd-form').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const v = $('#bd-goal').value.trim(), goal = v === '' ? 0 : calc.parse(v);
+      const v2 = $('#bd-start').value.trim(), start = v2 === '' ? 0 : calc.parse(v2);
+      if (!(start >= 0)) { $('#bd-err').textContent = 'A poupança que já tens tem de ser um número (ex.: 3500).'; $('#bd-err').hidden = false; return; }
+      if (!(goal >= 0)) { $('#bd-err').textContent = 'A meta tem de ser um número (ex.: 200).'; $('#bd-err').hidden = false; return; }
+      const cur = (await store.get('settings', 'finance')) || { id: 'finance', ...TAX_DEFAULT };
+      await store.save('settings', { ...cur, savingsGoal: goal, savingsStart: start, fixedCats: [...fixedSel] });
       sh.close(); rerender();
     });
   }
 
   function finEdit(f, kind) {
     kind = f ? f.kind : kind;
-    const isExp = kind === 'expense';
-    const base = isExp ? CATS : INCOME_CATS;
+    const isExp = kind === 'expense', isSave = kind === 'saving';
+    const base = isExp ? CATS : isSave ? [] : INCOME_CATS;
     const opts = f && f.cat && !base.includes(f.cat) ? [...base, f.cat] : base;   // tipo antigo fica disponível
     const today = DB.todayKey(), defDate = month === today.slice(0, 7) ? today : month + '-01';
     const sh = ui.sheet(`
-      <h2 class="sheet-title">${f ? 'Editar' : 'Nova'} ${isExp ? 'despesa' : 'entrada de ganho'}</h2>
+      <h2 class="sheet-title">${f ? 'Editar' : 'Nova'} ${isExp ? 'despesa' : isSave ? 'poupança' : 'entrada de ganho'}</h2>
       <form id="fin-form" novalidate>
-        <label class="lbl"><span>${isExp ? 'O que foi' : 'De onde veio'}</span>
-          <input class="field" id="fin-desc" autocomplete="off" placeholder="${isExp ? 'ex.: Supermercado' : 'ex.: Salário de dezembro'}" value="${f ? esc(f.desc || '') : ''}"></label>
+        <label class="lbl"><span>${isExp ? 'O que foi' : isSave ? 'Nota (opcional)' : 'De onde veio'}</span>
+          <input class="field" id="fin-desc" autocomplete="off" placeholder="${isExp ? 'ex.: Supermercado' : isSave ? 'ex.: Fundo de emergência' : 'ex.: Salário de dezembro'}" value="${f ? esc(f.desc || '') : ''}"></label>
         <div class="grid2 tight">
           <label class="lbl"><span>Valor (€)</span><input class="field" id="fin-amount" inputmode="decimal" autocomplete="off" value="${f ? money(f.amount) : ''}"></label>
           <label class="lbl"><span>Data</span><input class="field" type="date" id="fin-date" value="${esc(f ? f.date : defDate)}"></label>
         </div>
-        <label class="lbl"><span>Tipo</span><select class="field" id="fin-cat">
-          <option value="">—</option>${opts.map(c => `<option ${f && f.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+        ${isSave ? '' : `<label class="lbl"><span>Tipo</span><select class="field" id="fin-cat">
+          <option value="">—</option>${opts.map(c => `<option ${f && f.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`}
         <p class="error" id="fin-err" hidden></p>
         <div class="sheet-actions">
           ${f ? '<button type="button" class="btn danger-ghost" id="fin-del">Apagar</button>' : '<button type="button" class="btn ghost" data-close>Cancelar</button>'}
@@ -674,7 +786,7 @@ DB.work = (function () {
       const desc = $('#fin-desc').value.trim(), amount = calc.parse($('#fin-amount').value), date = $('#fin-date').value;
       if (!(amount > 0)) return err('Indica o valor (ex.: 25 ou 12,90).');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return err('Escolhe a data.');
-      await store.save('finance', { ...(f || {}), kind, desc, amount, date, cat: $('#fin-cat').value });
+      await store.save('finance', { ...(f || {}), kind, desc, amount, date, cat: isSave ? '' : $('#fin-cat').value });
       month = date.slice(0, 7);
       sh.close(); rerender();
     });

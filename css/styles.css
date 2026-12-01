@@ -854,3 +854,26 @@ a.card.tap.work-mini { display: grid; gap: 6px; background: var(--baby-pink); bo
 .plan-rpick img, .plan-rnoimg { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; background: var(--pink-soft); display: block; }
 .plan-rchosen:empty { display: none; }
 .plan-rchosen .link-btn { font-size: 14px; padding: 0; }
+
+/* Contas: quanto posso gastar, poupança e dicas */
+.fin-budget .link-btn, .fin-save .link-btn { font-size: 14px; }
+.budget-main { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.budget-main div { display: grid; gap: 2px; }
+.budget-main b { font-size: 24px; font-weight: 800; letter-spacing: -.02em; color: var(--brown); }
+.budget-main b.neg { color: #C65A46; }
+.budget-note { font-size: 13.5px; }
+.budget-calc { margin: 0; display: grid; gap: 4px; background: var(--bg); border-radius: 14px; padding: 10px 12px; font-size: 13.5px; }
+.budget-calc div { display: flex; justify-content: space-between; gap: 10px; }
+.budget-calc dd { margin: 0; font-weight: 700; }
+.budget-calc .net { border-top: 1px solid var(--line); padding-top: 4px; font-weight: 800; }
+.save-row { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 14px; align-items: center; }
+.save-side { display: grid; gap: 4px; }
+.save-side b { font-size: 20px; font-weight: 800; }
+.tips { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.tips li { position: relative; padding: 10px 12px 10px 34px; background: var(--bg); border-radius: 14px; font-size: 14px; line-height: 1.4; }
+.tips li::before { content: '✿'; position: absolute; left: 12px; top: 9px; color: var(--terra); }
+.tx-ico.saving, .tx-type.saving { background: #E8EFDD; color: #4D6631; }
+.tx-amt .saving { color: #4D6631; }
+.fin-actions { grid-template-columns: 1fr 1fr; }
+.fin-actions .fin-save-btn { grid-column: 1 / -1; }
+.save-start { font-size: 12.5px; } .save-side .link-btn { font-size: 13.5px; padding: 0; }
