@@ -194,3 +194,7 @@
 ## "Já pagou" conta no ganho
 - Mudança a pedido dela: "Já pagou" mantém o valor da consulta e conta como paga no Ganho do dia/semana (antes ficava a 0 para não contar duas vezes numa remarcação).
 - As antigas com valor 0 recebem uma vez o valor do paciente (settings "prepaid-v1").
+
+## "Já pagou" volta a não contar
+- Ela explicou: quem já pagou e remarcou não deve contar outra vez. "Já pagou" fica a 0 e fora do ganho; desfaz o PR #30 (settings "prepaid-v2" repõe 0).
+- Presente / Remarcado substituem "Confirmar horário" em cada consulta (Presente = realizada). Remarcadas não contam no dia/semana, em Pacientes nem nas notas; o bloco "Confirmar horário" saiu de Pendentes.
