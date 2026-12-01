@@ -1,6 +1,6 @@
 /* Service worker: guarda os ficheiros da app no telemóvel para que
    abra rapidamente e funcione sem internet. */
-const VERSION = 'db-v1.6.0';
+const VERSION = 'db-v1.7.0';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/styles.css',
   './js/storage.js', './js/calc.js', './js/seed-plans.js', './js/ui.js', './js/food.js', './js/kitchen.js', './js/training.js', './js/habits.js', './js/challenges.js', './js/stats.js', './js/work.js', './js/whoop-config.js', './js/whoop.js', './js/app.js',
@@ -25,7 +25,8 @@ self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (u.origin !== self.location.origin && !/fonts\.(googleapis|gstatic)\.com$/.test(u.hostname)) return;
   e.respondWith(
-    fetch(e.request).then(res => {
+    // cache 'no-cache': pergunta sempre ao servidor se há versão nova (evita ficar presa numa versão antiga)
+    fetch(e.request, { cache: 'no-cache' }).then(res => {
       if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(e.request, copy)).catch(() => {}); }
       return res;
     }).catch(() => caches.match(e.request).then(hit => hit || caches.match('./index.html')))
