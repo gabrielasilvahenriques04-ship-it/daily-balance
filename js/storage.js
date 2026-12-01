@@ -14,7 +14,7 @@
    ========================================================= */
 window.DB = window.DB || {};
 
-DB.COLLECTIONS = ['foods', 'foodEntries', 'exercises', 'plans', 'workouts', 'water', 'steps', 'reading', 'books', 'habits', 'habitLogs', 'challenges', 'shopping', 'recipes', 'whoopDays', 'appointments', 'clients', 'settings', 'deleted'];
+DB.COLLECTIONS = ['foods', 'foodEntries', 'exercises', 'plans', 'workouts', 'water', 'steps', 'reading', 'books', 'habits', 'habitLogs', 'challenges', 'shopping', 'recipes', 'whoopDays', 'appointments', 'clients', 'todos', 'settings', 'deleted'];
 
 DB.uid = () => (crypto.randomUUID ? crypto.randomUUID()
   : Date.now().toString(36) + Math.random().toString(36).slice(2));
@@ -27,7 +27,7 @@ DB.keyToDate = k => { const [y, m, d] = k.split('-').map(Number); return new Dat
 DB.shiftKey = (k, days) => { const d = DB.keyToDate(k); d.setDate(d.getDate() + days); return DB.todayKey(d); };
 
 /* Adaptador IndexedDB: base de dados do próprio navegador, persistente */
-DB.IDBAdapter = function (name = 'daily-balance', version = 9) {
+DB.IDBAdapter = function (name = 'daily-balance', version = 10) {
   let dbp;
   const open = () => dbp || (dbp = new Promise((res, rej) => {
     const r = indexedDB.open(name, version);
