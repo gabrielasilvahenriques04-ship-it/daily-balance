@@ -1170,3 +1170,6 @@ div.pt-name { cursor: default; }
 .clinic-box .tot { border-top: 1px solid var(--blue-line); padding-top: 6px; font-size: 17px; font-weight: 700; color: var(--brown); }
 .clinic-box .tot dd { font-weight: 800; }
 .clinic-box .ss { color: var(--muted); font-size: 13px; }
+.fin-kpi .owed-split { margin: 0; display: grid; gap: 1px; font-size: 12px; color: var(--muted); width: 100%; }
+.fin-kpi .owed-split span { display: flex; justify-content: space-between; gap: 6px; }
+.fin-kpi .owed-split b { color: var(--ink); font-weight: 700; }

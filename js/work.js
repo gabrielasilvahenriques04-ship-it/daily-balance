@@ -884,8 +884,11 @@ DB.work = (function () {
     const saved = sum(savings);
     const bal = gIn - ss - irs - gOut - saved;   // o que sobra: ganhos líquidos (estimativa) − despesas − poupança
     // Por receber: tudo o que ainda não foi pago no mês, incluindo consultas previstas (agenda ou número posto à mão em Pacientes)
-    const owed = (await patientRows()).rows.filter(r => r.n > 0 && !r.paid).reduce((s, r) => s + (r.split > 0 || r.manual ? r.her
-      : r.appts.filter(a => !a.paid && !a.prepaid).reduce((t, a) => t + (a.price || 0), 0)), 0);
+    const dueOf = r => (r.split > 0 || r.manual ? r.her : r.appts.filter(a => !a.paid && !a.prepaid).reduce((t, a) => t + (a.price || 0), 0));
+    const dueRows = (await patientRows()).rows.filter(r => r.n > 0 && !r.paid);
+    const owedOwn = dueRows.filter(r => !(r.split > 0)).reduce((s, r) => s + dueOf(r), 0);   // pacientes autónomos
+    const owedTeam = dueRows.filter(r => r.split > 0).reduce((s, r) => s + dueOf(r), 0);    // equipa (clínica), pago no fim do mês
+    const owed = owedOwn + owedTeam;
 
     // Ganhos por tipo: pagamentos de pacientes (automático, das consultas) + tipos escolhidos à mão
     const inMap = new Map([[PATIENTS, sum(groups)]]);
@@ -979,7 +982,8 @@ DB.work = (function () {
         <div class="fin-kpi">${ic('<path d="M12 19V5M6 11l6-6 6 6"/>', 'pink')}<dt>Ganhos (bruto)</dt><dd class="num">${eur(gIn)}</dd></div>
         <div class="fin-kpi">${ic('<path d="M12 5v14M6 13l6 6 6-6"/>', 'blue')}<dt>Despesas</dt><dd class="num">${eur(gOut)}</dd></div>
         <div class="fin-kpi bal">${ic('<rect x="3.5" y="6.5" width="17" height="12" rx="2.5"/><path d="M16 12.5h1.5M3.5 10h17"/>', 'beet')}<dt>Sobra do mês</dt><dd class="num ${bal < 0 ? 'neg' : ''}">${bal < 0 ? '−' : ''}${eur(Math.abs(bal))}</dd></div>
-        <div class="fin-kpi">${ic('<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>', 'green')}<dt>Por receber</dt><dd class="num">${eur(owed)}</dd></div>
+        <div class="fin-kpi">${ic('<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>', 'green')}<dt>Por receber</dt><dd class="num">${eur(owed)}</dd>
+          <dd class="owed-split"><span>Autónomos <b class="num">${eur(owedOwn)}</b></span><span>Equipa <b class="num">${eur(owedTeam)}</b></span></dd></div>
       </dl>
 
       <section class="card fin-card fin-budget" aria-label="Quanto posso gastar">
