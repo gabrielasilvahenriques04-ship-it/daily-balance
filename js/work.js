@@ -33,13 +33,16 @@ DB.work = (function () {
     return all.filter(a => a.date >= from && a.date <= to).sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b));
   }
 
+  /* Nota de consulta por enviar: consultas realizadas ou cujo dia já chegou, sem nota enviada */
+  const needsNote = a => !a.noteSent && (a.done || a.date <= DB.todayKey());
+
   const totals = list => {
     const done = list.filter(a => a.done);
     return {
       n: list.length, done: done.length,
       earned: done.reduce((s, a) => s + (a.price || 0), 0),
       expected: list.reduce((s, a) => s + (a.price || 0), 0),
-      notes: done.filter(a => !a.noteSent).length,
+      notes: list.filter(needsNote).length,
       unconfirmed: list.filter(a => !a.confirmed && !a.done).length,
       unpaid: list.filter(a => !a.paid && (a.done || a.confirmed)).length,
     };
@@ -164,14 +167,14 @@ DB.work = (function () {
   /* ---------- PENDENTES ----------
      Mensagens para confirmar horário: consultas das próximas 2 semanas ainda sem confirmação.
      Por pagar: consultas confirmadas ou realizadas ainda sem pagamento.
-     Notas a enviar: consultas realizadas sem nota enviada. */
+     Notas a enviar: todas as consultas realizadas ou já passadas sem nota enviada (sem limite de datas). */
   async function pendingHTML() {
     const today = DB.todayKey(), all = await store.all(COL);
     const sort = l => l.sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b));
     const when = a => `${ui.shortDate(a.date)}${a.time ? ' · ' + a.time : ''}`;
     const toConfirm = sort(all.filter(a => !a.confirmed && !a.done && a.date >= today && a.date <= DB.shiftKey(today, 13)));
     const toPay = sort(all.filter(a => !a.paid && (a.done || a.confirmed)));
-    const notes = sort(all.filter(a => a.done && !a.noteSent));
+    const notes = sort(all.filter(needsNote));
     const owed = toPay.reduce((s, a) => s + (a.price || 0), 0);
     const row = (a, field, extra = '') => `<li>
         <button type="button" class="pend-row" data-act="flag" data-field="${field}" data-id="${esc(a.id)}" aria-pressed="false">

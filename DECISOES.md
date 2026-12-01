@@ -85,7 +85,7 @@
 - Separador "Work" com vista diária e semanal; cada consulta tem data, hora, pessoa e valor.
 - Tocar numa consulta marca-a como realizada: fica rosa bebé e mostra o valor ganho.
 - Por baixo de cada nome, três tarefas: confirmar horário, pago e "Nota de consulta a enviar".
-- Vista "Pendentes": horários por confirmar (próximas 2 semanas), por pagar (consultas confirmadas ou realizadas, com o total em dívida) e notas por enviar.
+- Vista "Pendentes": horários por confirmar (próximas 2 semanas), por pagar (consultas confirmadas ou realizadas, com o total em dívida) e todas as notas por enviar (consultas realizadas ou já passadas, sem limite de datas).
 - Resumo do dia/semana: ganho, previsto, realizadas e notas por enviar.
 - Consulta remarcada já paga: opção "Já pagou" em vez do valor (não conta como ganho nem como dívida; repetições seguintes têm o valor normal).
 - Ao escrever o nome numa consulta, aparecem os pacientes que começam assim e o valor preenche-se sozinho (pode alterar-se). Pessoa nova com valor entra na lista.
