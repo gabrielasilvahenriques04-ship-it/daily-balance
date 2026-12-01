@@ -302,27 +302,26 @@ DB.work = (function () {
     });
   }
 
+  /* Compara nomes sem maiúsculas, acentos nem espaços a mais */
+  const norm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
+
   async function edit(a, presetDate) {
     const clients = await allClients();
     const st = a || { date: presetDate || DB.todayKey(), time: '', client: '', price: '' };
-    const sel = a && a.clientId && clients.some(c => c.id === a.clientId) ? a.clientId : (a ? '__other' : '');
     const sh = ui.sheet(`
       <h2 class="sheet-title">${a ? 'Editar consulta' : 'Nova consulta'}</h2>
       <form id="ap-form" novalidate>
-        ${clients.length ? `<label class="lbl"><span>Paciente</span>
-          <select class="field" id="ap-client">
-            <option value="" ${sel === '' ? 'selected' : ''} disabled>Escolher…</option>
-            ${clients.map(c => `<option value="${esc(c.id)}" ${sel === c.id ? 'selected' : ''}>${esc(clientLabel(c, clients))}</option>`).join('')}
-            <option value="__other" ${sel === '__other' ? 'selected' : ''}>Outra pessoa (escrever o nome)</option>
-          </select></label>` : ''}
-        <label class="lbl" id="ap-name-wrap" ${clients.length && sel !== '__other' ? 'hidden' : ''}><span>Nome</span>
-          <input class="field" id="ap-name" autocomplete="off" value="${esc(st.client)}"></label>
+        <label class="lbl"><span>Paciente</span>
+          <input class="field" id="ap-name" autocomplete="off" placeholder="Escreve o nome" value="${esc(st.client)}"></label>
+        <div class="ap-picks" id="ap-picks" hidden></div>
+        ${clients.length ? '' : '<p class="calc-note">Ainda não tens a lista de pacientes. Junta-a em <b>Pacientes</b> (no topo do Work) e o valor passa a aparecer sozinho.</p>'}
         <div class="grid2 tight">
           <label class="lbl"><span>Data</span><input class="field" type="date" id="ap-date" value="${esc(st.date)}"></label>
           <label class="lbl"><span>Hora</span><input class="field" type="time" id="ap-time" value="${esc(st.time)}"></label>
         </div>
         <label class="lbl"><span>Valor da consulta (€)</span>
-          <input class="field" id="ap-price" inputmode="decimal" autocomplete="off" value="${st.price === '' ? '' : money(st.price)}"></label>
+          <input class="field" id="ap-price" inputmode="decimal" autocomplete="off" value="${st.price === '' ? '' : money(st.price)}">
+          <span class="muted small-note" id="ap-price-note"></span></label>
         ${a ? '' : `<label class="lbl"><span>Repetir à mesma hora</span>
           <select class="field" id="ap-rep">
             <option value="1">Só esta vez</option>
@@ -337,12 +336,39 @@ DB.work = (function () {
         </div>
       </form>`);
     const $ = q => sh.el.querySelector(q);
-    // ao escolher a pessoa, preenche o valor habitual
-    if (clients.length) $('#ap-client').addEventListener('change', () => {
-      const v = $('#ap-client').value, c = clients.find(c => c.id === v);
-      $('#ap-name-wrap').hidden = v !== '__other';
-      if (c) $('#ap-price').value = money(c.price);
-      if (v === '__other') $('#ap-name').focus();
+    if (!a) setTimeout(() => $('#ap-name').focus(), 250);
+    let chosen = a && a.clientId ? clients.find(c => c.id === a.clientId) || null : null;
+    let priceTouched = !!a;   // ao editar, não muda o valor que já lá está
+    $('#ap-price').addEventListener('input', () => { priceTouched = true; $('#ap-price-note').textContent = ''; });
+    const pick = c => {
+      chosen = c;
+      $('#ap-name').value = c.name;
+      $('#ap-price').value = money(c.price);
+      $('#ap-price-note').textContent = 'Valor da lista de pacientes (podes alterar).';
+      $('#ap-picks').hidden = true;
+      priceTouched = false;
+    };
+    // enquanto escreve: mostra as pessoas que começam assim; com um só resultado exato, preenche logo o valor
+    $('#ap-name').addEventListener('input', () => {
+      const q = norm($('#ap-name').value);
+      chosen = null;
+      if (!q) { $('#ap-picks').hidden = true; return; }
+      const exact = clients.filter(c => norm(c.name) === q);
+      const starts = clients.filter(c => norm(c.name).split(' ').some((w, i, ws) => ws.slice(i).join(' ').startsWith(q)));
+      if (exact.length === 1 && starts.length === 1) return pick(exact[0]);
+      if (exact.length === 1 && !priceTouched) { chosen = exact[0]; $('#ap-price').value = money(exact[0].price); $('#ap-price-note').textContent = 'Valor da lista de pacientes (podes alterar).'; }
+      const list = starts.slice(0, 6);
+      $('#ap-picks').innerHTML = list.map(c => `<button type="button" class="chip" data-pick="${esc(c.id)}">${esc(clientLabel(c, clients))} · ${esc(eur(c.price))}</button>`).join('');
+      $('#ap-picks').hidden = !list.length;
+    });
+    $('#ap-picks').addEventListener('click', e => {
+      const b = e.target.closest('[data-pick]');
+      if (b) pick(clients.find(c => c.id === b.dataset.pick));
+    });
+    // ao sair do campo com um nome igual ao da lista, preenche
+    $('#ap-name').addEventListener('change', () => {
+      const m = clients.filter(c => norm(c.name) === norm($('#ap-name').value));
+      if (m.length === 1 && (!chosen || chosen.id !== m[0].id)) pick(m[0]);
     });
     if (a) $('#ap-del').addEventListener('click', async () => {
       const ok = await ui.confirm('Eliminar consulta?', `${a.client}, ${ui.shortDate(a.date)}${a.time ? ' às ' + a.time : ''}.`);
@@ -351,14 +377,16 @@ DB.work = (function () {
     $('#ap-form').addEventListener('submit', async ev => {
       ev.preventDefault();
       const err = t => { $('#ap-err').textContent = t; $('#ap-err').hidden = false; };
-      const v = clients.length ? $('#ap-client').value : '__other';
-      const c = clients.find(c => c.id === v);
-      const client = c ? c.name : $('#ap-name').value.trim();
+      const client = $('#ap-name').value.trim().replace(/\s+/g, ' ');
+      let c = chosen && norm(chosen.name) === norm(client) ? chosen : null;
+      if (!c) { const m = clients.filter(x => norm(x.name) === norm(client)); if (m.length === 1) c = m[0]; }
       const d = $('#ap-date').value, time = $('#ap-time').value;
       const pv = $('#ap-price').value.trim(), price = pv === '' ? 0 : calc.parse(pv);
-      if (!client) return err(clients.length && !v ? 'Escolhe a pessoa.' : 'Escreve o nome.');
+      if (!client) return err('Escreve o nome.');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return err('Escolhe a data.');
       if (!(price >= 0)) return err('O valor tem de ser um número (ex.: 38,50).');
+      // pessoa nova com valor: entra na lista de pacientes, para a próxima vez já ter o valor
+      if (!c && pv !== '' && !clients.some(x => norm(x.name) === norm(client))) c = await store.save('clients', { name: client, price });
       const reps = a ? 1 : Number($('#ap-rep').value) || 1;
       for (let i = 0; i < reps; i++) {
         const k = DB.shiftKey(d, 7 * i), base = { client, clientId: c ? c.id : null, date: k, time, price };
