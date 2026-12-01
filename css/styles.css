@@ -877,3 +877,98 @@ a.card.tap.work-mini { display: grid; gap: 6px; background: var(--baby-pink); bo
 .fin-actions { grid-template-columns: 1fr 1fr; }
 .fin-actions .fin-save-btn { grid-column: 1 / -1; }
 .save-start { font-size: 12.5px; } .save-side .link-btn { font-size: 13.5px; padding: 0; }
+
+/* ===== Diário ===== */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.jr-top .dash-title { color: var(--ink); }
+.jr-top .dash-title span { color: var(--terra); font-size: .8em; }
+.jr-today { display: grid; gap: 14px; background: var(--paper); box-shadow: var(--shadow); }
+.jr-saved { font-size: 13px; font-weight: 600; color: var(--brown); }
+.jr-saved.flash { animation: fade .4s ease; }
+.jr-prompt { background: var(--pink-soft); border: 1px solid var(--pink-line); border-radius: 18px; padding: 14px 16px 10px; display: grid; gap: 4px; }
+.jr-prompt p { font-family: var(--serif); font-style: italic; font-size: 18px; line-height: 1.35; color: var(--brown); }
+.jr-prompt .link-btn { font-size: 13.5px; padding: 0; color: var(--muted); }
+.jr-moods { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.jr-mood { display: grid; justify-items: center; gap: 4px; border: 0; background: transparent; padding: 6px 0; border-radius: 14px; cursor: pointer; font: inherit; font-size: 11px; font-weight: 600; color: var(--muted); line-height: 1.15; text-align: center; }
+.jr-mood .jr-face { transition: transform .15s ease; opacity: .8; }
+.jr-mood[aria-pressed="true"] { background: var(--bg); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--pink-line); }
+.jr-mood[aria-pressed="true"] .jr-face { transform: scale(1.14); opacity: 1; }
+.jr-mood:focus-visible, .jr-text { min-height: 92px; background: #fff; }
+.jr-photo { display: grid; gap: 8px; }
+.jr-photo-btn { cursor: pointer; }
+.jr-face { display: block; flex: none; }
+
+.jr-onthisday { background: var(--blue-soft); border-color: var(--blue-line); display: grid; gap: 10px; }
+.jr-onthisday .jr-row { background: #fff; border-color: var(--blue-line); }
+.jr-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.jr-onthisday .jr-list { margin: 0; }
+.jr-row { width: 100%; display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 12px; align-items: center; text-align: left; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; cursor: pointer; }
+.jr-row-main { display: grid; gap: 1px; }
+.jr-row-main b { font-size: 13px; color: var(--brown); }
+.jr-row-text { font-size: 14.5px; line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.jr-row-img { width: 46px; height: 46px; border-radius: 10px; object-fit: cover; }
+.jr-nomood { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--brown); background: var(--paper); }
+.jr-nomood.big { width: 30px; height: 30px; border-width: 2px; }
+
+.jr-year { display: grid; gap: 14px; background: var(--paper); box-shadow: var(--shadow); }
+.jr-yearnav { display: flex; align-items: center; gap: 8px; }
+.jr-yearnav .icon-btn { width: 36px; height: 36px; font-size: 20px; }
+.jr-yearnav .icon-btn[disabled] { opacity: .35; }
+.jr-yearnav b { font-size: 17px; min-width: 44px; text-align: center; }
+.jr-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.jr-kpis div { background: var(--pink-soft); border-radius: 14px; padding: 10px; display: grid; gap: 2px; justify-items: start; align-content: start; }
+.jr-kpis div:nth-child(2) { background: var(--blue-soft); }
+.jr-kpis b { font-size: 22px; font-weight: 800; color: var(--brown); line-height: 1.1; }
+.jr-kpis span { font-size: 12px; color: var(--muted); line-height: 1.2; }
+.jr-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12.5px; color: var(--muted); }
+.jr-legend li { display: flex; align-items: center; gap: 5px; }
+.jr-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.jr-legend i.jr-nomood { border-radius: 3px; width: 10px; height: 10px; }
+.jr-private { padding: 0 4px; text-align: center; }
+
+.jr-sheet-title { display: flex; align-items: center; gap: 10px; }
+.jr-sheet-prompt { font-family: var(--serif); font-style: italic; color: var(--brown); font-size: 16px; }
+.jr-sheet-text { white-space: pre-wrap; font-size: 16px; line-height: 1.5; }
+.jr-sheet-img { width: 100%; max-height: 340px; object-fit: cover; border-radius: 16px; display: block; }
+
+/* Cartão no ecrã Hoje */
+a.card.jr-dash { display: grid; gap: 12px; text-decoration: none; color: var(--ink); background: var(--paper); box-shadow: var(--shadow); }
+.jr-dash-prompt { font-family: var(--serif); font-style: italic; font-size: 17px; line-height: 1.35; color: var(--brown); }
+.jr-dash-entry { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px; align-items: center; }
+.jr-dash-entry p { font-size: 15px; line-height: 1.4; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.jr-dash .card-link { padding: 0; }
+
+/* Jardim do ano: uma flor por dia escrito, pontinho nos outros */
+.jr-garden { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 2px 0; background: #FFFEF8; border: 1px solid var(--line); border-radius: 18px; padding: 10px 6px;
+  background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: 14px 14px; background-position: -1px -1px; }
+.jr-cell { position: relative; display: grid; place-items: center; aspect-ratio: 1 / 1.1; border: 0; padding: 0; background: none; cursor: pointer; }
+.jr-cell::before { content: ''; width: 3px; height: 3px; border-radius: 50%; background: #B9A37A; }
+.jr-cell.has::before { display: none; }
+.jr-cell.fut { cursor: default; }
+.jr-cell.fut::before { background: #DCCDA6; }
+.jr-cell.today:not(.has)::before { width: 9px; height: 9px; background: none; border: 1.6px solid var(--brown); }
+.jr-cell.today.has { background: var(--pink-soft); border-radius: 8px; }
+.jr-cell .jr-flower { width: 100%; height: 100%; max-width: 28px; overflow: visible; }
+@media (prefers-reduced-motion: no-preference) {
+  .jr-cell.has .jr-flower { animation: jr-grow .5s ease-out both; transform-origin: 50% 100%; }
+  @keyframes jr-grow { from { transform: scaleY(.3); opacity: 0; } }
+}
+.jr-strip { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); align-items: end; gap: 0; height: 26px; }
+.jr-strip span { display: grid; place-items: end center; height: 100%; }
+.jr-strip span.none::before { content: ''; width: 3px; height: 3px; border-radius: 50%; background: #B9A37A; margin-bottom: 4px; }
+.jr-strip span.today.none::before { width: 8px; height: 8px; background: none; border: 1.5px solid var(--brown); }
+.jr-strip .jr-flower { width: 100%; max-width: 24px; height: 24px; }
+.jr-mood .jr-face { width: 38px; height: 38px; }
+
+/* Várias fotos */
+.jr-thumbs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.jr-thumb { position: relative; aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: var(--track); }
+.jr-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.jr-thumb-x { position: absolute; top: 5px; right: 5px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(68,25,16,.6); color: #fff; font-size: 12px; cursor: pointer; }
+.jr-photo-btn { justify-self: start; }
+.jr-row-imgs { position: relative; }
+.jr-row-imgs small { position: absolute; right: 3px; bottom: 3px; background: rgba(68,25,16,.65); color: #fff; font-size: 10.5px; font-weight: 700; border-radius: 99px; padding: 0 5px; }
+.jr-gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.jr-gallery img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 14px; display: block; }
+.jr-gallery.one { grid-template-columns: 1fr; }
+.jr-gallery.one img { aspect-ratio: auto; max-height: 360px; }
