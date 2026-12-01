@@ -128,3 +128,5 @@
 - Os pagamentos de pacientes são brutos. Contas mostra bruto, Segurança Social, IRS e líquido estimado;
   o "Saldo líquido" usa o líquido. Valores iniciais: SS 21,4% sobre 70% do rendimento; retenção de IRS 23%
   (art. 151.º CIRS, desde 2025). São estimativas, alteráveis em "Alterar percentagens" (guardado em settings/finance).
+- A Segurança Social é paga de 3 em 3 meses: cada mês mostra o valor "a pôr de parte" e a soma do trimestre
+  (jan–mar, abr–jun, jul–set, out–dez). O pagamento não se regista como despesa (já está descontado).

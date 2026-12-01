@@ -497,6 +497,11 @@ DB.work = (function () {
     const gIn = sum(groups) + sum(income), gOut = sum(expenses);
     const tx = await taxSettings(), gross = sum(groups);
     const ss = gross * tx.ssBase / 100 * tx.ssPct / 100, irs = gross * tx.irsPct / 100, net = gross - ss - irs;
+    // Segurança Social paga de 3 em 3 meses: soma do trimestre deste mês (jan–mar, abr–jun, jul–set, out–dez)
+    const qStart = Math.floor((m - 1) / 3) * 3 + 1, qMonths = [0, 1, 2].map(i => `${y}-${String(qStart + i).padStart(2, '0')}`);
+    const qGross = allAppts.filter(a => qMonths.includes(a.date.slice(0, 7))).reduce((s, a) => s + a.price, 0);
+    const qSS = qGross * tx.ssBase / 100 * tx.ssPct / 100;
+    const qLabel = `${mLabel(qMonths[0], { month: 'short' })}–${mLabel(qMonths[2], { month: 'short' })}`.replace(/\./g, '');
     const bal = gIn - ss - irs - gOut;   // saldo com os pagamentos de pacientes já sem descontos (estimativa)
     const owed = appts.filter(a => !a.paid).reduce((s, a) => s + (a.price || 0), 0);
 
@@ -588,7 +593,7 @@ DB.work = (function () {
         <div class="row-between"><h2>Pagamentos de pacientes</h2>${groups.length ? `<span class="pill num">${eur(sum(groups))}</span>` : ''}</div>
         ${gross ? `<dl class="net-box">
           <div><dt>Bruto</dt><dd class="num">${eur(gross)}</dd></div>
-          <div><dt>Segurança Social <small>${n1(tx.ssPct)}% de ${n0(tx.ssBase)}%</small></dt><dd class="num">−${eur(Math.round(ss * 100) / 100)}</dd></div>
+          <div><dt>Segurança Social a pôr de parte <small>${n1(tx.ssPct)}% de ${n0(tx.ssBase)}% · trimestre ${esc(qLabel)}: ${eur(Math.round(qSS * 100) / 100)}</small></dt><dd class="num">−${eur(Math.round(ss * 100) / 100)}</dd></div>
           <div><dt>IRS <small>retenção ${n1(tx.irsPct)}%</small></dt><dd class="num">−${eur(Math.round(irs * 100) / 100)}</dd></div>
           <div class="net"><dt>Líquido estimado</dt><dd class="num">${eur(Math.round(net * 100) / 100)}</dd></div>
         </dl>
