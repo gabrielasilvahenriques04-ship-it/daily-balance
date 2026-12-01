@@ -240,5 +240,5 @@ DB.agenda = (function () {
     }));
   }
 
-  return { cardsHTML, bind };
+  return { cardsHTML, bind, edit };
 })();
