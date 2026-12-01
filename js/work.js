@@ -35,9 +35,12 @@ DB.work = (function () {
   }
 
   /* Nota de consulta por enviar: consultas realizadas ou cujo dia já chegou, sem nota enviada */
-  const needsNote = a => !a.noteSent && (a.done || a.date <= DB.todayKey());
+  const needsNote = a => !a.noteSent && !a.resched && (a.done || a.date <= DB.todayKey());
 
-  const totals = list => {
+  const totals = all => {
+    // remarcadas não contam no dia/semana (a consulta passa para outra data)
+    const resched = all.filter(a => a.resched).length;
+    const list = all.filter(a => !a.resched);
     const done = list.filter(a => a.done);
     // ganho: consultas realizadas ou já pagas (carregar em "Pago" também conta)
     const got = list.filter(a => a.done || a.paid);
@@ -48,7 +51,7 @@ DB.work = (function () {
       payable: list.filter(a => !a.prepaid).length,
       expected: list.reduce((s, a) => s + (a.price || 0), 0),
       notes: list.filter(needsNote).length,
-      unconfirmed: list.filter(a => !a.confirmed && !a.done).length,
+      resched,
       unpaid: list.filter(a => !a.paid && (a.done || a.confirmed)).length,
     };
   };
@@ -93,8 +96,8 @@ DB.work = (function () {
           ${t.expected > t.earned ? `<span class="muted num">de ${eur(t.expected)} previstos</span>` : ''}
         </div>
         <dl class="work-kpis">
-          <div><dt>Realizadas</dt><dd class="num">${t.done} / ${t.n}</dd></div>
-          <div><dt>Por confirmar</dt><dd class="num">${t.unconfirmed}</dd></div>
+          <div><dt>Presentes</dt><dd class="num">${t.done} / ${t.n}</dd></div>
+          <div><dt>Remarcadas</dt><dd class="num">${t.resched}</dd></div>
           <div><dt>Pagas</dt><dd class="num">${t.paidN} / ${t.payable}</dd></div>
           <div><dt>Notas a enviar</dt><dd class="num">${t.notes}</dd></div>
         </dl>
@@ -114,16 +117,19 @@ DB.work = (function () {
 
   function apptHTML(a) {
     return `
-      <li class="appt${a.done ? ' done' : ''}">
+      <li class="appt${a.done ? ' done' : ''}${a.resched ? ' resched' : ''}">
         <button type="button" class="appt-main" data-act="toggle" data-id="${esc(a.id)}" aria-pressed="${!!a.done}">
           <span class="appt-time num">${esc(a.time || '--:--')}</span>
           <span class="appt-name"><b>${esc(a.client)}</b>
-            <span class="muted">${a.done ? 'Realizada' : 'Toca quando acontecer'}</span></span>
+            <span class="muted">${a.done ? 'Presente' : a.resched ? 'Remarcada' : 'Toca quando acontecer'}</span></span>
           <span class="appt-val num">${a.prepaid ? '<span class="prepaid">Já pagou</span>' : a.done || a.paid ? '+' + eur(a.price) : eur(a.price)}</span>
         </button>
         <div class="appt-foot">
           <div class="appt-tasks">
-            ${task(a, 'confirmed', 'Horário confirmado', 'Confirmar horário')}
+            <div class="appt-pr" role="group" aria-label="Presença">
+              <button type="button" class="pr-btn" data-act="presence" data-v="done" data-id="${esc(a.id)}" aria-pressed="${!!a.done}">Presente</button>
+              <button type="button" class="pr-btn" data-act="presence" data-v="resched" data-id="${esc(a.id)}" aria-pressed="${!!a.resched}">Remarcado</button>
+            </div>
             ${a.prepaid ? '' : task(a, 'paid', 'Pago', 'Pago')}
             ${task(a, 'noteSent', 'Nota de consulta enviada', 'Nota de consulta a enviar')}
           </div>
@@ -190,11 +196,10 @@ DB.work = (function () {
     const sort = l => l.sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b));
     const when = a => `${ui.shortDate(a.date)}${a.time ? ' · ' + a.time : ''}`;
     const appts = all.filter(a => !a.noteOnly);
-    const toConfirm = sort(appts.filter(a => !a.confirmed && !a.done && a.date >= today && a.date <= DB.shiftKey(today, 13)));
     const clientsP = await allClients();
     const clinic = a => !isOwn(clientOf(a, clientsP));
     // as da clínica não entram aqui: são pagas todas juntas no fim do mês (ver Pacientes)
-    const toPay = sort(appts.filter(a => !a.paid && (a.done || a.confirmed) && !clinic(a)));
+    const toPay = sort(appts.filter(a => !a.paid && !a.resched && !a.prepaid && (a.done || a.confirmed || a.date <= today) && !clinic(a)));
     const keepMonth = month; month = today.slice(0, 7);
     const pr = await patientRows(); month = keepMonth;
     const tx = await taxSettings();
@@ -219,7 +224,6 @@ DB.work = (function () {
       </section>`;
     return `
       <p class="muted lib-hint">Toca no círculo quando estiver tratado: a pessoa sai desta lista.</p>
-      ${block('Confirmar horário', `${toConfirm.length}`, toConfirm, 'confirmed', 'Ninguém por confirmar nas próximas 2 semanas.', 'pend-blue')}
       ${block('Por pagar', eur(owed), toPay, 'paid', 'Tudo pago.', 'pend-pink').replace('</section>', clinicDue > 0
         ? `<button type="button" class="add-btn" data-act="mode" data-mode="pacientes">Equipa: ${eur(clinicDue)} a receber no fim do mês ›</button></section>` : '</section>')}
       ${block('Faturas-recibo por passar', `${toInvoice.length}`, toInvoice, 'invoiced', 'Não tens faturas-recibo por passar.', 'pend-inv')}
@@ -254,12 +258,22 @@ DB.work = (function () {
     if (act === 'edit') return edit(await store.get(COL, id));
     if (act === 'cal') { const a = await store.get(COL, id); return a && DB.cal.open([calEvent(a)], 'consulta'); }
     if (act === 'cal-week') return DB.cal.open((await inRange(b.dataset.from, b.dataset.to)).map(calEvent), 'semana');
+    if (act === 'presence') {
+      const a = await store.get(COL, id);
+      if (!a) return;
+      // Presente = consulta realizada; Remarcado = não aconteceu nesta data. Só uma das duas.
+      if (b.dataset.v === 'done') { a.done = !a.done; if (a.done) a.resched = false; }
+      else { a.resched = !a.resched; if (a.resched) a.done = false; }
+      await store.save(COL, a);
+      return rerender();
+    }
     if (act === 'toggle' || act === 'flag') {
       const a = await store.get(COL, id);
       if (!a) return;
       const f = act === 'toggle' ? 'done' : b.dataset.field;
       if (!['done', 'confirmed', 'paid', 'noteSent', 'invoiced'].includes(f)) return;
       a[f] = !a[f];
+      if (f === 'done' && a.done) a.resched = false;
       await store.save(COL, a);
       return rerender();
     }
@@ -537,7 +551,7 @@ DB.work = (function () {
 
   async function patientRows() {
     const clients = await allClients();
-    const appts = (await store.all(COL)).filter(a => !a.noteOnly && a.date && a.date.slice(0, 7) === month);
+    const appts = (await store.all(COL)).filter(a => !a.noteOnly && !a.resched && a.date && a.date.slice(0, 7) === month);
     const plan = await getPlan(month);
     const rows = new Map();
     const blank = (k, name, price, split, id) => ({ k, id, name, price, split: split || 0, appts: [], done: 0, planned: 0, prepaid: 0, agendaSum: 0 });

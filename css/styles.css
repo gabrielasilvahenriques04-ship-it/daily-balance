@@ -1187,3 +1187,11 @@ div.pt-name { cursor: default; }
 .appt-foot { flex-wrap: wrap; }
 .appt-tasks { min-width: 0; flex: 1 1 100%; }
 .appt-links { margin-left: auto; }
+/* Presente / Remarcado */
+.appt-pr { display: flex; gap: 6px; padding: 4px 0; }
+.pr-btn { min-height: 36px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--pink-line); background: #fff; color: var(--muted); font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.pr-btn[aria-pressed="true"] { background: var(--brown); border-color: var(--brown); color: var(--bg); }
+.pr-btn[data-v="resched"][aria-pressed="true"] { background: var(--blue-soft); border-color: var(--blue-line); color: var(--ink); }
+.pr-btn:focus-visible { outline: 2px solid var(--brown); outline-offset: 2px; }
+.appt.resched { opacity: .7; }
+.appt.resched .appt-val { text-decoration: line-through; }

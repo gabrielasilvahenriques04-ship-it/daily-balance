@@ -1,6 +1,6 @@
 /* Service worker: guarda os ficheiros da app no telemóvel para que
    abra rapidamente e funcione sem internet. */
-const VERSION = 'db-v1.23.4';
+const VERSION = 'db-v1.24.0';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/styles.css',
   './js/storage.js', './js/calc.js', './js/seed-plans.js', './js/seed-foods.js', './js/ui.js', './js/food.js', './js/kitchen.js', './js/training.js', './js/habits.js', './js/challenges.js', './js/stats.js', './js/calendar.js', './js/work.js', './js/todos.js', './js/agenda.js', './js/journal.js', './js/books.js', './js/whoop-config.js', './js/whoop.js', './js/whoop-import.js', './js/app.js',
