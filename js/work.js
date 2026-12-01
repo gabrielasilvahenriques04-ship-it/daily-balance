@@ -883,7 +883,9 @@ DB.work = (function () {
     const qLabel = `${mLabel(qMonths[0], { month: 'short' })}–${mLabel(qMonths[2], { month: 'short' })}`.replace(/\./g, '');
     const saved = sum(savings);
     const bal = gIn - ss - irs - gOut - saved;   // o que sobra: ganhos líquidos (estimativa) − despesas − poupança
-    const owed = appts.filter(a => !a.paid).reduce((s, a) => s + (a.price || 0), 0);
+    // Por receber: tudo o que ainda não foi pago no mês, incluindo consultas previstas (agenda ou número posto à mão em Pacientes)
+    const owed = (await patientRows()).rows.filter(r => r.n > 0 && !r.paid).reduce((s, r) => s + (r.split > 0 || r.manual ? r.her
+      : r.appts.filter(a => !a.paid && !a.prepaid).reduce((t, a) => t + (a.price || 0), 0)), 0);
 
     // Ganhos por tipo: pagamentos de pacientes (automático, das consultas) + tipos escolhidos à mão
     const inMap = new Map([[PATIENTS, sum(groups)]]);
