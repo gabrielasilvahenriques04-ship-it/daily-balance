@@ -19,7 +19,8 @@ DB.work = (function () {
   const COL = 'appointments';
   const money = v => (v == null || Number.isNaN(v) ? '' : Number.isInteger(v) ? String(v) : v.toFixed(2).replace('.', ','));
 
-  let mode = 'semana';   // dia | semana | pendentes
+  let mode = 'semana';   // dia | semana | pendentes | contas
+  let month = DB.todayKey().slice(0, 7);   // mês aberto em Contas (AAAA-MM)
   let date = DB.todayKey();
   let view = null;
 
@@ -51,17 +52,17 @@ DB.work = (function () {
   /* ---------- Render principal ---------- */
   async function render(el) {
     view = el;
-    const seg = [['dia', 'Dia'], ['semana', 'Semana'], ['pendentes', 'Pendentes']]
+    const seg = [['dia', 'Dia'], ['semana', 'Semana'], ['pendentes', 'Pendentes'], ['contas', 'Contas']]
       .map(([k, l]) => `<button type="button" data-act="mode" data-mode="${k}" aria-pressed="${mode === k}">${l}</button>`).join('');
-    const body = mode === 'dia' ? await dayHTML() : mode === 'semana' ? await weekHTML() : await pendingHTML();
+    const body = mode === 'dia' ? await dayHTML() : mode === 'semana' ? await weekHTML() : mode === 'pendentes' ? await pendingHTML() : await financeHTML();
     view.innerHTML = `
       <header class="top row-between"><div><p class="weekday">Agenda de consultas</p><h1>Work</h1></div>
         <button type="button" class="btn ghost" data-act="clients">Pacientes</button></header>
-      <div class="seg" role="group" aria-label="Vista">${seg}</div>
+      <div class="seg seg4" role="group" aria-label="Vista">${seg}</div>
       ${DB.persistent ? '' : '<p class="demo-note">Pré-visualização: os dados não ficam guardados depois de fechar.</p>'}
       ${body}
-      <button type="button" class="btn full" data-act="new">+ Nova consulta</button>
-      ${mode === 'pendentes' ? '' : '<p class="muted lib-hint">Toca numa consulta quando ela acontecer: fica rosa e conta o valor ganho. Os dados das consultas ficam só neste telemóvel.</p>'}`;
+      ${mode === 'contas' ? '' : '<button type="button" class="btn full" data-act="new">+ Nova consulta</button>'}
+      ${mode === 'pendentes' || mode === 'contas' ? '' : '<p class="muted lib-hint">Toca numa consulta quando ela acontecer: fica rosa e conta o valor ganho. Os dados das consultas ficam só neste telemóvel.</p>'}`;
     view.onclick = onClick;
   }
   const rerender = () => render(view);
@@ -209,6 +210,9 @@ DB.work = (function () {
     if (act === 'open-day') { date = b.dataset.date; mode = 'dia'; return rerender(); }
     if (act === 'clients') return clientsSheet();
     if (act === 'add-notes') return addNotes();
+    if (act === 'm-prev' || act === 'm-next') { month = shiftMonth(month, act === 'm-next' ? 1 : -1); return rerender(); }
+    if (act === 'fin-new') return finEdit(null, b.dataset.kind);
+    if (act === 'fin-edit') return finEdit(await store.get('finance', id));
     if (act === 'new') return edit(null, b.dataset.date || (mode === 'dia' ? date : null));
     if (act === 'edit') return edit(await store.get(COL, id));
     if (act === 'toggle' || act === 'flag') {
@@ -453,6 +457,99 @@ DB.work = (function () {
   async function todaySummary() {
     const list = await inRange(DB.todayKey(), DB.todayKey());
     return list.length ? { list, t: totals(list) } : null;
+  }
+
+  /* ---------- CONTAS: ganhos e despesas ----------
+     Ganhos das consultas: consultas realizadas no mês, agrupadas por paciente.
+     Outros ganhos e despesas: registos à mão (coleção "finance"). */
+  const shiftMonth = (m, n) => { const [y, mo] = m.split('-').map(Number); const d = new Date(y, mo - 1 + n, 1); return DB.todayKey(d).slice(0, 7); };
+  const CATS = ['Consultório / renda', 'Supervisão', 'Formação', 'Material', 'Transportes', 'Impostos e Segurança Social', 'Casa', 'Alimentação', 'Saúde', 'Lazer', 'Outros'];
+
+  async function financeHTML() {
+    const [y, m] = month.split('-').map(Number);
+    const label = new Date(y, m - 1, 1).toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
+    const inMonth = r => r.date && r.date.slice(0, 7) === month;
+    const appts = (await store.all(COL)).filter(a => !a.noteOnly && a.done && (a.price || 0) > 0 && inMonth(a));
+    const fin = (await store.all('finance')).filter(inMonth).sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || '').localeCompare(a.createdAt || ''));
+    const income = fin.filter(f => f.kind === 'income'), expenses = fin.filter(f => f.kind === 'expense');
+    // ganhos por paciente
+    const by = new Map();
+    appts.forEach(a => {
+      const k = a.clientId || norm(a.client);
+      const g = by.get(k) || { name: a.client, n: 0, total: 0 };
+      g.n++; g.total += a.price || 0; by.set(k, g);
+    });
+    const groups = [...by.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'pt'));
+    const sum = l => l.reduce((s, x) => s + (x.amount ?? x.total ?? 0), 0);
+    const gIn = sum(groups) + sum(income), gOut = sum(expenses), bal = gIn - gOut;
+    const row = f => `<li><button type="button" class="fin-row" data-act="fin-edit" data-id="${esc(f.id)}">
+        <span class="pend-main"><b>${esc(f.desc || (f.kind === 'income' ? 'Ganho' : 'Despesa'))}</b>
+          <span class="muted">${esc(ui.shortDate(f.date))}${f.cat ? ' · ' + esc(f.cat) : ''}</span></span>
+        <span class="num fin-val ${f.kind}">${f.kind === 'expense' ? '−' : '+'}${eur(f.amount)}</span></button></li>`;
+    return `
+      <div class="daynav">
+        <button type="button" class="icon-btn" data-act="m-prev" aria-label="Mês anterior">‹</button>
+        <div class="daynav-label"><b>${esc(label.charAt(0).toUpperCase() + label.slice(1))}</b><span class="muted">Ganhos e despesas</span></div>
+        <button type="button" class="icon-btn" data-act="m-next" aria-label="Mês seguinte">›</button>
+      </div>
+      <section class="card work-sum fin-sum">
+        <div class="work-sum-main"><span class="muted">Saldo do mês</span><b class="num ${bal < 0 ? 'neg' : ''}">${bal < 0 ? '−' : ''}${eur(Math.abs(bal))}</b></div>
+        <dl class="work-kpis">
+          <div><dt>Ganhos</dt><dd class="num">${eur(gIn)}</dd></div>
+          <div><dt>Despesas</dt><dd class="num">${eur(gOut)}</dd></div>
+        </dl>
+      </section>
+      <section class="card pend pend-pink">
+        <div class="row-between"><h2>Ganhos por paciente</h2>${groups.length ? `<span class="pill num">${eur(sum(groups))}</span>` : ''}</div>
+        ${groups.length ? `<ul class="pend-list">${groups.map(g => `<li><div class="fin-row static">
+            <span class="pend-main"><b>${esc(g.name)}</b><span class="muted">${g.n} consulta${g.n > 1 ? 's' : ''}</span></span>
+            <span class="num fin-val income">${eur(g.total)}</span></div></li>`).join('')}</ul>`
+          : '<p class="muted">Ainda sem consultas realizadas neste mês. As consultas que marcares como realizadas aparecem aqui.</p>'}
+        ${income.length ? `<h3 class="sub-title">Outros ganhos</h3><ul class="pend-list">${income.map(row).join('')}</ul>` : ''}
+        <button type="button" class="add-btn" data-act="fin-new" data-kind="income">+ Outro ganho</button>
+      </section>
+      <section class="card pend pend-blue">
+        <div class="row-between"><h2>Despesas</h2>${expenses.length ? `<span class="pill num">${eur(gOut)}</span>` : ''}</div>
+        ${expenses.length ? `<ul class="pend-list">${expenses.map(row).join('')}</ul>` : '<p class="muted">Ainda sem despesas neste mês.</p>'}
+        <button type="button" class="btn full" data-act="fin-new" data-kind="expense">+ Despesa</button>
+      </section>
+      <p class="muted lib-hint">Toca numa despesa ou num ganho para o alterar ou apagar. Estes dados ficam só neste telemóvel.</p>`;
+  }
+
+  function finEdit(f, kind) {
+    kind = f ? f.kind : kind;
+    const isExp = kind === 'expense';
+    const today = DB.todayKey(), defDate = month === today.slice(0, 7) ? today : month + '-01';
+    const sh = ui.sheet(`
+      <h2 class="sheet-title">${f ? 'Editar' : 'Nova'} ${isExp ? 'despesa' : 'entrada de ganho'}</h2>
+      <form id="fin-form" novalidate>
+        <label class="lbl"><span>${isExp ? 'O que foi' : 'De onde veio'}</span>
+          <input class="field" id="fin-desc" autocomplete="off" placeholder="${isExp ? 'ex.: Renda do consultório' : 'ex.: Workshop'}" value="${f ? esc(f.desc || '') : ''}"></label>
+        <div class="grid2 tight">
+          <label class="lbl"><span>Valor (€)</span><input class="field" id="fin-amount" inputmode="decimal" autocomplete="off" value="${f ? money(f.amount) : ''}"></label>
+          <label class="lbl"><span>Data</span><input class="field" type="date" id="fin-date" value="${esc(f ? f.date : defDate)}"></label>
+        </div>
+        ${isExp ? `<label class="lbl"><span>Tipo</span><select class="field" id="fin-cat">
+          <option value="">—</option>${CATS.map(c => `<option ${f && f.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>` : ''}
+        <p class="error" id="fin-err" hidden></p>
+        <div class="sheet-actions">
+          ${f ? '<button type="button" class="btn danger-ghost" id="fin-del">Apagar</button>' : '<button type="button" class="btn ghost" data-close>Cancelar</button>'}
+          <button type="submit" class="btn">Guardar</button>
+        </div>
+      </form>`);
+    const $ = q => sh.el.querySelector(q);
+    if (!f) setTimeout(() => $('#fin-desc').focus(), 250);
+    if (f) $('#fin-del').addEventListener('click', async () => { await store.remove('finance', f.id); sh.close(); rerender(); });
+    $('#fin-form').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const err = t => { $('#fin-err').textContent = t; $('#fin-err').hidden = false; };
+      const desc = $('#fin-desc').value.trim(), amount = calc.parse($('#fin-amount').value), date = $('#fin-date').value;
+      if (!(amount > 0)) return err('Indica o valor (ex.: 25 ou 12,90).');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return err('Escolhe a data.');
+      await store.save('finance', { ...(f || {}), kind, desc, amount, date, cat: isExp ? $('#fin-cat').value : '' });
+      month = date.slice(0, 7);
+      sh.close(); rerender();
+    });
   }
 
   return { render, todaySummary, eur };
