@@ -4,6 +4,9 @@
    - Lista de compras: itens livres ou ligados à biblioteca. Ao marcar
      um item como comprado, o alimento passa para a despensa.
    - Receitas: guardadas pela utilizadora (ingredientes + gramas).
+   - Receitas importadas (ficheiro .json privado, ex.: de um ebook):
+     têm macros fixos por dose, ingredientes em texto e preparação.
+     O ficheiro fica só com a utilizadora; não faz parte da app.
      "Quero fazer" põe os ingredientes em falta na lista de compras.
    - Sugestões: combinações dos alimentos da despensa com as gramas
      calculadas para chegar ao que falta dos objetivos do dia.
@@ -19,6 +22,12 @@ DB.kitchen = (function () {
   let suggestMeal = null;       // refeição escolhida nas sugestões
   let useAll = false;           // incluir alimentos que não tenho
   let lastSuggestions = [];
+  let recipeCat = 'todas';      // filtro das receitas por categoria
+  let recipeQ = '';             // pesquisa nas receitas
+
+  const isFixed = r => !!r.perServing;   // receita importada (macros por dose)
+  const unitPlural = u => (u === 'dose' ? 'doses' : /ão$/.test(u) ? u.replace(/ão$/, 'ões') : /[aeiou]$/.test(u) ? u + 's' : u + 's');
+  const unitOf = (r, n) => (n === 1 ? (r.unit || 'dose') : unitPlural(r.unit || 'dose'));
 
   /* Um ingrediente já está na lista se lá estiver ligado ao mesmo alimento ou com o mesmo nome */
   const onList = (shopping, i) => shopping.some(s => (i.foodId && s.foodId === i.foodId) || F().norm(s.name) === F().norm(i.name));
@@ -164,23 +173,71 @@ DB.kitchen = (function () {
       </section>
 
       <div class="row-between section-row"><h2 class="section-title">As minhas receitas</h2>
-        <button type="button" class="link-btn" data-act="k-new-recipe">+ Nova receita</button></div>
-      ${recipes.length ? recipes.sort((a, b) => a.name.localeCompare(b.name, 'pt')).map(r => {
-        const t = macros(r.items), per = { protein: t.protein / r.servings, carbs: t.carbs / r.servings, fat: t.fat / r.servings,
-          kcalMain: kcalOf(t) / r.servings };
-        const miss = r.items.filter(x => !pantry.has(x.foodId)).length;
-        return `<section class="card recipe">
-          <div class="row-between"><h2>${esc(r.name)}</h2><button type="button" class="link-btn" data-act="k-edit-recipe" data-id="${esc(r.id)}">Editar</button></div>
-          <p class="muted">${r.servings} ${r.servings === 1 ? 'dose' : 'doses'} · por dose:</p>
-          <p class="num macro-line"><b>${n0(per.kcalMain)} kcal</b> · P ${n0(per.protein)} g · H ${n0(per.carbs)} g · G ${n0(per.fat)} g</p>
-          ${itemsList(r.items, pantry)}
-          ${r.steps ? `<details><summary>Preparação</summary><p class="steps">${esc(r.steps)}</p></details>` : ''}
-          <div class="sugg-actions">
-            ${miss ? wantBtn(r.items, 'k-want-r', `data-id="${esc(r.id)}"`) : ''}
-            <button type="button" class="btn ${miss ? 'ghost' : ''}" data-act="k-log-r" data-id="${esc(r.id)}">Registar no diário</button>
-          </div>
-        </section>`;
-      }).join('') : '<section class="card"><p class="muted">Ainda não tens receitas guardadas. Guarda uma sugestão ou cria a tua.</p></section>'}`;
+        <span class="head-links"><button type="button" class="link-btn" data-act="k-import">Importar</button>
+        <button type="button" class="link-btn" data-act="k-new-recipe">+ Nova</button></span></div>
+      <input type="file" id="k-import-file" accept=".json,application/json" hidden>
+      ${recipes.length > 6 ? recipeFilters(recipes) : ''}
+      ${recipes.length ? filterRecipes(recipes).map(r => (isFixed(r) ? fixedCard(r) : ownCard(r, pantry, wantBtn))).join('')
+          || '<section class="card"><p class="muted">Nenhuma receita encontrada.</p></section>'
+        : '<section class="card"><p class="muted">Ainda não tens receitas guardadas. Guarda uma sugestão, cria a tua ou importa um ficheiro de receitas.</p></section>'}`;
+  }
+
+  const CAT_ALL = 'todas', CAT_MINE = 'minhas';
+  function recipeFilters(recipes) {
+    const cats = [...new Set(recipes.filter(isFixed).map(r => r.category).filter(Boolean))];
+    const has = recipes.some(r => !isFixed(r));
+    const chips = [[CAT_ALL, 'Todas'], ...(has ? [[CAT_MINE, 'Criadas por mim']] : []), ...cats.map(c => [c, c])];
+    if (!chips.some(c => c[0] === recipeCat)) recipeCat = CAT_ALL;
+    return `<div class="recipe-filters">
+      <input class="field" type="search" id="k-recipe-q" placeholder="Procurar receita ou ingrediente" autocomplete="off" aria-label="Procurar receita" value="${esc(recipeQ)}">
+      <div class="chips">${chips.map(([k, l]) => `<button type="button" class="chip day" data-act="k-cat" data-cat="${esc(k)}" aria-pressed="${k === recipeCat}">${esc(l)}</button>`).join('')}</div>
+    </div>`;
+  }
+  function filterRecipes(recipes) {
+    const q = F().norm(recipeQ.trim());
+    return recipes
+      .filter(r => recipeCat === CAT_ALL || (recipeCat === CAT_MINE ? !isFixed(r) : r.category === recipeCat))
+      .filter(r => !q || F().norm(r.name).includes(q) || (r.ingredients || r.items.map(i => i.name)).some(i => F().norm(i).includes(q)))
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt', { ignorePunctuation: true }));
+  }
+
+  function ownCard(r, pantry, wantBtn) {
+    const t = macros(r.items), per = { protein: t.protein / r.servings, carbs: t.carbs / r.servings, fat: t.fat / r.servings,
+      kcalMain: kcalOf(t) / r.servings };
+    const miss = r.items.filter(x => !pantry.has(x.foodId)).length;
+    return `<section class="card recipe">
+      <div class="row-between"><h2>${esc(r.name)}</h2><button type="button" class="link-btn" data-act="k-edit-recipe" data-id="${esc(r.id)}">Editar</button></div>
+      <p class="muted">${r.servings} ${r.servings === 1 ? 'dose' : 'doses'} · por dose:</p>
+      <p class="num macro-line"><b>${n0(per.kcalMain)} kcal</b> · P ${n0(per.protein)} g · H ${n0(per.carbs)} g · G ${n0(per.fat)} g</p>
+      ${itemsList(r.items, pantry)}
+      ${r.steps ? `<details><summary>Preparação</summary><p class="steps">${esc(r.steps)}</p></details>` : ''}
+      <div class="sugg-actions">
+        ${miss ? wantBtn(r.items, 'k-want-r', `data-id="${esc(r.id)}"`) : ''}
+        <button type="button" class="btn ${miss ? 'ghost' : ''}" data-act="k-log-r" data-id="${esc(r.id)}">Registar no diário</button>
+      </div>
+    </section>`;
+  }
+
+  /* Receita importada: macros fixos por dose, ingredientes em texto */
+  function fixedCard(r) {
+    const m = r.perServing;
+    const ing = r.ingredients.map(l => (/:$/.test(l) ? `<li class="ing-head">${esc(l)}</li>` : `<li>${esc(l)}</li>`)).join('');
+    return `<section class="card recipe">
+      <h2>${esc(r.name)}</h2>
+      <p class="muted">${esc(r.category || '')}${r.time ? ` · ${esc(r.time)}` : ''} · rende ${r.servings} ${esc(unitOf(r, r.servings))}</p>
+      <p class="num macro-line"><b>${n0(m.kcalLabel ?? (m.protein * 4 + m.carbs * 4 + m.fat * 9))} kcal</b> · P ${n1(m.protein)} g · H ${n1(m.carbs)} g · G ${n1(m.fat)} g
+        <small class="muted">por ${esc(unitOf(r, 1))}</small></p>
+      <details><summary>Ingredientes e preparação</summary>
+        <ul class="txt-ing">${ing}</ul>
+        ${r.steps ? `<p class="steps">${esc(r.steps)}</p>` : ''}
+        ${r.source ? `<p class="muted small-note">Fonte: ${esc(r.source)}</p>` : ''}
+      </details>
+      <div class="sugg-actions">
+        <button type="button" class="btn" data-act="k-log-r" data-id="${esc(r.id)}">Registar no diário</button>
+        <button type="button" class="btn ghost" data-act="k-want-r" data-id="${esc(r.id)}">Pôr na lista de compras</button>
+        <button type="button" class="link-btn" data-act="k-del-r" data-id="${esc(r.id)}">Remover</button>
+      </div>
+    </section>`;
   }
 
   async function listsHTML() {
@@ -224,6 +281,13 @@ DB.kitchen = (function () {
       if (!onList(await store.all('shopping'), item)) await store.save('shopping', item);
       rerender();
     });
+    const q = view.querySelector('#k-recipe-q');
+    if (q) q.addEventListener('input', () => {
+      recipeQ = q.value;
+      clearTimeout(q._t); q._t = setTimeout(async () => { await rerender(); const n = document.querySelector('#k-recipe-q'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250);
+    });
+    const file = view.querySelector('#k-import-file');
+    if (file) file.addEventListener('change', () => importFile(file, rerender));
     const all = view.querySelector('[data-act=k-all]');
     if (all) all.addEventListener('change', () => { useAll = all.checked; rerender(); });
   }
@@ -241,6 +305,53 @@ DB.kitchen = (function () {
     return added;
   }
 
+  /* Receita importada → lista de compras: uma linha por ingrediente
+     (sem títulos, opcionais nem temperos "a gosto"), sem repetir */
+  async function addTextIngredients(r) {
+    const shopping = await store.all('shopping');
+    const have = new Set(shopping.map(s => F().norm(s.name)));
+    let added = 0;
+    for (const l of r.ingredients) {
+      if (/:$/.test(l) || /^\(?opcional/i.test(l) || /a gosto$/i.test(l)) continue;
+      if (have.has(F().norm(l))) continue;
+      await store.save('shopping', { name: l, foodId: null, fromRecipe: r.name });
+      have.add(F().norm(l)); added++;
+    }
+    return added;
+  }
+
+  /* Importar ficheiro de receitas (.json). Junta às existentes; uma receita
+     com o mesmo id é atualizada, por isso importar duas vezes não duplica. */
+  async function importFile(input, rerender) {
+    const f = input.files && input.files[0];
+    input.value = '';
+    if (!f) return;
+    let list;
+    try {
+      const d = JSON.parse(await f.text());
+      list = Array.isArray(d) ? d : d.recipes;
+      if (!Array.isArray(list)) throw new Error();
+    } catch (e) { await rerender(); return flash('Este ficheiro não é um ficheiro de receitas.', true); }
+    const num = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
+    const existing = new Set((await store.all('recipes')).map(r => r.id));
+    let added = 0, updated = 0;
+    for (const r of list) {
+      if (!r || !r.name || !r.perServing) continue;
+      const p = r.perServing;
+      const rec = {
+        ...(r.id ? { id: String(r.id) } : {}), name: String(r.name), source: r.source ? String(r.source) : '',
+        category: r.category ? String(r.category) : 'Outras', servings: num(r.servings) || 1, unit: r.unit ? String(r.unit) : 'dose',
+        time: r.time ? String(r.time) : '', ingredients: (r.ingredients || []).map(String), steps: String(r.steps || ''), items: [],
+        perServing: { protein: num(p.protein), carbs: num(p.carbs), fat: num(p.fat), kcalLabel: p.kcalLabel == null ? null : num(p.kcalLabel) },
+      };
+      if (rec.id && existing.has(rec.id)) updated++; else added++;
+      await store.save('recipes', rec);
+    }
+    recipeCat = CAT_ALL; recipeQ = '';
+    await rerender();
+    flash(added + updated ? [added && `${added} ${added === 1 ? 'receita importada' : 'receitas importadas'}`, updated && `${updated} ${updated === 1 ? 'receita atualizada' : 'receitas atualizadas'}`].filter(Boolean).join(' · ') + '.' : 'Não encontrei receitas neste ficheiro.', !(added + updated));
+  }
+
   function logForm(recipe, date, rerender) {
     const sh = ui.sheet(`
       <h2 class="sheet-title">${esc(recipe.name)}</h2>
@@ -249,7 +360,7 @@ DB.kitchen = (function () {
         <div class="grid2">
           <label class="lbl"><span>Refeição</span><select class="field" id="kl-meal">${calc.MEALS.map(m =>
             `<option value="${m.key}" ${m.key === suggestMeal ? 'selected' : ''}>${m.label}</option>`).join('')}</select></label>
-          <label class="lbl"><span>Doses</span><input class="field" id="kl-n" inputmode="decimal" value="1"></label>
+          <label class="lbl"><span>${isFixed(recipe) ? esc(unitPlural(recipe.unit || 'dose')).replace(/^./, c => c.toUpperCase()) : 'Doses'}</span><input class="field" id="kl-n" inputmode="decimal" value="1"></label>
         </div>
         <p class="error" id="kl-err" hidden></p>
         <div class="sheet-actions"><button type="button" class="btn ghost" data-close>Cancelar</button><button type="submit" class="btn">Registar</button></div>
@@ -260,7 +371,11 @@ DB.kitchen = (function () {
       const n = calc.parse($('#kl-n').value);
       if (!(n > 0)) { $('#kl-err').textContent = 'Indica o número de doses.'; $('#kl-err').hidden = false; return; }
       const factor = n / (recipe.servings || 1), meal = $('#kl-meal').value;
-      for (const i of recipe.items) await store.save('foodEntries', { date, meal, foodId: i.foodId, name: i.name,
+      if (isFixed(recipe)) {
+        // um registo: macros por dose × número de doses (guardado como 100 g = 1 dose)
+        await store.save('foodEntries', { date, meal, foodId: null, recipeId: recipe.id, name: recipe.name,
+          grams: Math.round(n * 1000) / 10, per100: { ...recipe.perServing }, portions: n, unit: recipe.unit || 'dose' });
+      } else for (const i of recipe.items) await store.save('foodEntries', { date, meal, foodId: i.foodId, name: i.name,
         grams: Math.round(i.grams * factor * 10) / 10, per100: i.per100 });
       suggestMeal = null;   // a próxima sugestão passa para a refeição seguinte ainda vazia
       sh.close(); F().goTo('diario'); rerender();
@@ -383,10 +498,10 @@ DB.kitchen = (function () {
 
   const addedMsg = n => n ? `${n} ${n === 1 ? 'ingrediente adicionado' : 'ingredientes adicionados'} à lista de compras.`
     : 'Os ingredientes em falta já estavam na lista de compras.';
-  const flash = (msg) => setTimeout(() => {
+  const flash = (msg, err) => setTimeout(() => {
     const card = document.querySelector('#view .card.evo');
     if (!card) return;
-    const p = document.createElement('p'); p.className = 'ok'; p.textContent = msg;
+    const p = document.createElement('p'); p.className = err ? 'error' : 'ok'; p.textContent = msg;
     card.append(p);
   }, 60);
 
@@ -405,9 +520,16 @@ DB.kitchen = (function () {
       case 'k-new-recipe': return recipeForm(null, rerender);
       case 'k-edit-recipe': { const r = await store.get('recipes', id); if (r) recipeForm(r, rerender); return; }
       case 'k-log-r': { const r = await store.get('recipes', id); if (r) logForm(r, date, rerender); return; }
+      case 'k-cat': recipeCat = t.dataset.cat; return rerender();
+      case 'k-import': { const inp = document.querySelector('#k-import-file'); if (inp) inp.click(); return; }
+      case 'k-del-r': {
+        const r = await store.get('recipes', id);
+        if (r && await ui.confirm('Remover receita?', `“${r.name}” sai das tuas receitas. Os registos no diário mantêm-se.`)) { await store.remove('recipes', id); rerender(); }
+        return;
+      }
       case 'k-want-r': {
         const r = await store.get('recipes', id);
-        const n = await addMissing(r.items, r.name);
+        const n = isFixed(r) ? await addTextIngredients(r) : await addMissing(r.items, r.name);
         await rerender(); return flash(addedMsg(n));
       }
       case 'k-bought': {

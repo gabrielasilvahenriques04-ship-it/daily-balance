@@ -68,3 +68,8 @@
 - Sugestões: combinações da despensa com gramas calculadas para o que falta do dia
   (dividido pelas refeições ainda sem registo). Não escrevem modos de preparação (exigiria IA + servidor).
 - "Quero fazer" numa receita/sugestão passa os ingredientes em falta para a lista de compras.
+- Receitas de ebooks pagos importam-se a partir de um ficheiro .json privado (Receitas → Importar);
+  o conteúdo nunca vai para o repositório, que é público.
+- Receitas importadas têm macros fixos por dose (os do livro), ingredientes em texto e preparação.
+  Registar no diário usa doses; "Pôr na lista de compras" junta os ingredientes como itens livres
+  (sem títulos, opcionais nem temperos "a gosto").

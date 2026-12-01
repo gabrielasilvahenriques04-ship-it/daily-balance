@@ -18,6 +18,8 @@ DB.food = (function () {
   const sortFoods = list => [...list].sort((a, b) =>
     (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0) || a.name.localeCompare(b.name, 'pt'));
   const macroKcal100 = f => f.protein * 4 + f.carbs * 4 + f.fat * 9;
+  /* Registos de receitas importadas guardam doses (1 dose = "100 g" de macros por dose) */
+  const qtyLabel = e => (e.portions != null ? `${ui.n1(e.portions).replace(/[,.]0$/, '')} ${e.portions === 1 ? (e.unit || 'dose') : (e.unit === 'dose' || !e.unit ? 'doses' : e.unit + 's')}` : `${n0(e.grams)} g`);
   const per100Of = f => ({ protein: f.protein, carbs: f.carbs, fat: f.fat, kcalLabel: f.kcalLabel ?? null });
 
   /* ---------- Cartão de energia (também usado no ecrã Hoje) ---------- */
@@ -96,7 +98,7 @@ DB.food = (function () {
         ? `${n0(v.kcalMacros)} kcal <small>calc.</small>` : `${n0(v.kcalLabel)} kcal`;
       return `<li><button type="button" class="entry" data-act="edit-entry" data-id="${esc(e.id)}">
         <span class="entry-main"><b>${esc(e.name)}</b>
-          <span class="muted num">${n0(e.grams)} g · P ${n1(v.protein)} · H ${n1(v.carbs)} · G ${n1(v.fat)}</span></span>
+          <span class="muted num">${qtyLabel(e)} · P ${n1(v.protein)} · H ${n1(v.carbs)} · G ${n1(v.fat)}</span></span>
         <span class="num entry-kcal">${kcal}</span></button></li>`;
     };
 
@@ -165,18 +167,23 @@ DB.food = (function () {
     const e = await store.get('foodEntries', id);
     if (!e) return;
     const sh = ui.sheet('');
+    const doses = e.portions != null;
     gramsStep(sh, {
-      name: e.name, subtitle: 'Editar registo', per100: e.per100, grams: e.grams, meal: e.meal,
-      onSave: async (grams, meal) => { await store.save('foodEntries', { ...e, grams, meal }); sh.close(); rerender(); },
+      name: e.name, subtitle: 'Editar registo', per100: e.per100, grams: doses ? e.portions : e.grams, meal: e.meal, doses,
+      onSave: async (q, meal) => {
+        await store.save('foodEntries', doses ? { ...e, portions: q, grams: Math.round(q * 1000) / 10, meal } : { ...e, grams: q, meal });
+        sh.close(); rerender();
+      },
       onDelete: async () => {
-        if (await ui.confirm('Eliminar registo?', `${e.name}, ${n0(e.grams)} g, será removido deste dia.`)) {
+        if (await ui.confirm('Eliminar registo?', `${e.name}, ${qtyLabel(e)}, será removido deste dia.`)) {
           await store.remove('foodEntries', e.id); rerender();
         }
       },
     });
   }
 
-  function gramsStep(sh, { name, subtitle, per100, grams, meal, onSave, onDelete, onBack }) {
+  function gramsStep(sh, { name, subtitle, per100, grams, meal, onSave, onDelete, onBack, doses }) {
+    const mult = doses ? 100 : 1;   // em doses, 1 dose = 100 "g" de macros por dose
     const mealSel = meal ? `<label class="lbl">Refeição
         <select class="field" id="g-meal">${calc.MEALS.map(m =>
           `<option value="${m.key}" ${m.key === meal ? 'selected' : ''}>${m.label}</option>`).join('')}</select></label>` : '';
@@ -184,7 +191,7 @@ DB.food = (function () {
       <h2 class="sheet-title">${esc(name)}</h2>
       <p class="muted">${esc(subtitle)}</p>
       <form id="g-form" novalidate>
-        <label class="lbl">Quantidade (g)
+        <label class="lbl">${doses ? 'Doses' : 'Quantidade (g)'}
           <input class="field" id="g-grams" inputmode="decimal" autocomplete="off" value="${inputVal(grams === '' ? null : grams)}" placeholder="ex.: 150"></label>
         ${mealSel}
         <div class="preview" id="g-prev" aria-live="polite"></div>
@@ -200,7 +207,7 @@ DB.food = (function () {
     const input = $('#g-grams');
     const draw = () => {
       const g = calc.parse(input.value);
-      const v = calc.entry({ grams: g > 0 ? g : 0, per100 });
+      const v = calc.entry({ grams: g > 0 ? g * mult : 0, per100 });
       $('#g-prev').innerHTML = `
         <div><span>Proteína</span><b class="num">${n1(v.protein)} g</b></div>
         <div><span>Hidratos</span><b class="num">${n1(v.carbs)} g</b></div>
@@ -215,7 +222,7 @@ DB.food = (function () {
     $('#g-form').addEventListener('submit', ev => {
       ev.preventDefault();
       const g = calc.parse(input.value);
-      if (!(g > 0)) { const er = $('#g-err'); er.textContent = 'Indica uma quantidade em gramas maior que zero.'; er.hidden = false; return; }
+      if (!(g > 0)) { const er = $('#g-err'); er.textContent = doses ? 'Indica um número de doses maior que zero.' : 'Indica uma quantidade em gramas maior que zero.'; er.hidden = false; return; }
       onSave(Math.round(g * 10) / 10, meal ? $('#g-meal').value : undefined);
     });
   }
