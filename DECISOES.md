@@ -138,3 +138,11 @@
 - As consultas desse dia aparecem na linha do tempo (só para ver; alteram-se no Work). O cartão separado de consultas saiu.
 - Numa refeição pode escolher-se uma receita do ebook (procurar pelo nome): o nome e a foto vêm da receita importada.
   A foto não é copiada (o item guarda só o id da receita) e nunca vai para o repositório. Foto própria continua opcional.
+
+## Poupança, orçamento e dicas (dez. 2026)
+- Poupança: meta mensal (alterável) e registos "Pôr na poupança" (tipo "saving"); mostra o mês e o total poupado.
+- "Quanto posso gastar": ganhos líquidos (média dos 3 meses anteriores com ganhos; senão o mês atual) − custos fixos (média) − meta de poupança.
+  Gastos variáveis = despesas fora dos custos fixos. Mostra o que ainda pode gastar e quanto por dia até ao fim do mês.
+- Custos fixos por defeito: Casa, Telemóvel, Subscrições, Gym, Quotas OPP, Transportes (alteráveis em "Ajustar").
+- "Sobra do mês" = ganhos líquidos estimados − despesas − poupança.
+- Dicas calculadas com os gastos dela (categorias acima da média, maior gasto variável, Uber Eats, subscrições, compras), até 4.
