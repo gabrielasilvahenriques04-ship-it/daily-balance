@@ -222,7 +222,9 @@ DB.kitchen = (function () {
   function fixedCard(r) {
     const m = r.perServing;
     const ing = r.ingredients.map(l => (/:$/.test(l) ? `<li class="ing-head">${esc(l)}</li>` : `<li>${esc(l)}</li>`)).join('');
+    const photo = typeof r.photo === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(r.photo) ? r.photo : '';
     return `<section class="card recipe">
+      ${photo ? `<img class="recipe-photo" src="${photo}" alt="" loading="lazy" decoding="async">` : ''}
       <h2>${esc(r.name)}</h2>
       <p class="muted">${esc(r.category || '')}${r.time ? ` · ${esc(r.time)}` : ''} · rende ${r.servings} ${esc(unitOf(r, r.servings))}</p>
       <p class="num macro-line"><b>${n0(m.kcalLabel ?? (m.protein * 4 + m.carbs * 4 + m.fat * 9))} kcal</b> · P ${n1(m.protein)} g · H ${n1(m.carbs)} g · G ${n1(m.fat)} g
@@ -341,7 +343,8 @@ DB.kitchen = (function () {
       const rec = {
         ...(r.id ? { id: String(r.id) } : {}), name: String(r.name), source: r.source ? String(r.source) : '',
         category: r.category ? String(r.category) : 'Outras', servings: num(r.servings) || 1, unit: r.unit ? String(r.unit) : 'dose',
-        time: r.time ? String(r.time) : '', ingredients: (r.ingredients || []).map(String), steps: String(r.steps || ''), items: [],
+        time: r.time ? String(r.time) : '', ...(typeof r.photo === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(r.photo) ? { photo: r.photo } : {}),
+        ingredients: (r.ingredients || []).map(String), steps: String(r.steps || ''), items: [],
         perServing: { protein: num(p.protein), carbs: num(p.carbs), fat: num(p.fat), kcalLabel: p.kcalLabel == null ? null : num(p.kcalLabel) },
       };
       if (rec.id && existing.has(rec.id)) updated++; else added++;

@@ -22,6 +22,7 @@ daily-balance/
 ├── servidor-whoop/       Código do pequeno servidor (Cloudflare Worker) que liga à WHOOP
 ├── privacidade.html      Política de privacidade (pedida pela WHOOP)
 ├── js/training.js        Treino: sessões, planos, biblioteca de exercícios com histórico, evolução de cargas e volume
+├── js/work.js            Work: agenda de consultas (dia/semana), pacientes com valor, valor ganho e notas a enviar
 ├── js/app.js             Navegação entre separadores e ecrã "Hoje"
 ├── icons/                Ícones para iPhone e Android
 └── tools/build-preview.py Gera uma versão de pré-visualização num só ficheiro

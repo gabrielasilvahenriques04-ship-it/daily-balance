@@ -13,6 +13,7 @@
     treino: { title: 'Treino', render: () => DB.training.render(view) },
     habitos: { title: 'Hábitos', render: () => DB.habits.render(view) },
     estatisticas: { title: 'Estatísticas', render: () => DB.stats.render(view) },
+    work: { title: 'Work', render: () => DB.work.render(view) },
   };
 
   /* ---------- ECRÃ HOJE (dashboard) ---------- */
@@ -21,6 +22,7 @@
     /* Estado do dia: proteína, água, treino, leitura e hábitos personalizados */
     const st = await DB.habits.dayStatus(today);
     const challenges = await DB.challenges.activeSummary();
+    const work = await DB.work.todaySummary();
     const { t, settings, waterMl } = st;
     const workouts = [...st.workouts].sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
     const goals = settings.nutrition;
@@ -90,6 +92,12 @@
           : '<p class="muted">Ainda sem treino registado hoje.</p>'}
         <a class="card-link" href="#treino">${workouts.length ? 'Abrir treino' : 'Registar treino'}</a>
       </section>
+
+      ${work ? `<a class="card tap work-mini" href="#work" aria-label="Consultas de hoje">
+        <div class="row-between"><h2>Consultas</h2><span class="num muted"><b>${work.t.done}</b> / ${work.t.n} · ${DB.work.eur(work.t.earned)}</span></div>
+        <ul class="ex-list">${work.list.map(a => `<li class="${a.done ? 'w-done' : ''}"><span>${esc(a.time || '')} ${esc(a.client)}</span>
+          <span class="num muted">${a.done ? (a.noteSent ? 'nota enviada' : 'nota a enviar') : ''}</span></li>`).join('')}</ul>
+      </a>` : ''}
 
       ${challenges.length ? `<a class="card tap ch-mini" href="#habitos" data-open="desafios" aria-label="Desafios">
         <h2>Desafios</h2>
