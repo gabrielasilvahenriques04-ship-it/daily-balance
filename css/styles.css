@@ -1161,3 +1161,12 @@ div.pt-name { cursor: default; }
 .inv-field > b, .inv-field > input { grid-area: v; overflow-wrap: anywhere; }
 .inv-field > .chip { grid-area: b; min-height: 40px; color: var(--brown); }
 .sheet a.btn.full { display: flex; justify-content: center; align-items: center; text-decoration: none; }
+.clinic-box { background: var(--blue-soft); border: 1px solid var(--blue-line); border-radius: 16px; padding: 12px; display: grid; gap: 8px; margin: 6px 0 4px; }
+.clinic-box.done { background: var(--baby-pink); border-color: var(--pink-line); }
+.clinic-when { margin: 0; font-size: 14px; }
+.clinic-box dl { margin: 0; display: grid; gap: 4px; }
+.clinic-box dl div { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.clinic-box dd { margin: 0; font-weight: 600; }
+.clinic-box .tot { border-top: 1px solid var(--blue-line); padding-top: 6px; font-size: 17px; font-weight: 700; color: var(--brown); }
+.clinic-box .tot dd { font-weight: 800; }
+.clinic-box .ss { color: var(--muted); font-size: 13px; }

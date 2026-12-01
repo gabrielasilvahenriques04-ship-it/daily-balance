@@ -181,3 +181,8 @@
 - A app não emite faturas (só o Portal das Finanças ou software certificado). Junta nome, NIF, valor, data e descrição com "Copiar" e abre o Portal.
 - Só para os pacientes dela (sem parte da colega): a colega paga-lhe as partilhadas em conjunto.
 - NIF guardado na ficha do paciente, só no telemóvel, validado pelo dígito de controlo. Consultas pagas sem fatura aparecem em Pendentes; "Já passei" marca invoiced.
+
+## Clínica paga no fim do mês
+- Pacientes com parte da colega (as consultas a 38,50 €) são pagos pela clínica todos juntos no fim do mês, com retenção na fonte do IRS. Um só "Recebido" por mês (plano wplan, campo clinicPaid) que marca também essas consultas como pagas.
+- Caixa "A receber no fim do mês" com a data (último dia do mês), a parte dela, a retenção, o valor que recebe e quanto guardar para a Segurança Social.
+- Essas consultas saem de Pendentes → Por pagar; aparece só uma linha com o valor da clínica. "Pago" e fatura-recibo por consulta ficam só para os pacientes dela.
