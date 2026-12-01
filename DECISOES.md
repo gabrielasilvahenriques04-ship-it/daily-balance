@@ -100,3 +100,4 @@
 - As flores das tarefas entram no mesmo jardim dos desafios.
 - Desmarcar ou eliminar uma tarefa feita retira a flor.
 - As tarefas de hoje e atrasadas aparecem no ecrã Hoje; o ecrã completo abre a partir daí (sem novo separador em baixo).
+- Contas (Work): saldo do mês = ganhos (consultas realizadas, por paciente, + outros ganhos à mão) − despesas (cada gasto, com tipo opcional). Coleção "finance", só no telemóvel.
