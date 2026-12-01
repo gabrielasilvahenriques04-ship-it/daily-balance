@@ -10,6 +10,7 @@
   const TABS = {
     hoje: { title: 'Hoje', render: renderToday },
     tarefas: { title: 'Tarefas', render: () => DB.todos.render(view) },
+    diario: { title: 'Diário', render: () => DB.journal.render(view) },
     alimentacao: { title: 'Alimentação', render: () => DB.food.render(view) },
     treino: { title: 'Treino', render: () => DB.training.render(view) },
     habitos: { title: 'Hábitos', render: () => DB.habits.render(view) },
@@ -131,6 +132,8 @@
       ${await DB.agenda.cardsHTML()}
 
       ${await DB.todos.todayCardHTML()}
+
+      ${await DB.journal.todayCardHTML()}
 
       <div class="dash-grid">
         <a class="card dash-tile dash-water tone-blue tap" href="#habitos" data-open="agua" aria-label="Água">
