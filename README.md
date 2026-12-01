@@ -29,3 +29,9 @@ Os dados ficam guardados só no telemóvel (IndexedDB). Em **Estatísticas → C
 - **Guardar cópia** cria um ficheiro `.json` com todos os dados; no iPhone escolhe "Guardar em Ficheiros" → iCloud Drive.
 - **Restaurar** lê esse ficheiro e substitui os dados do telemóvel (útil ao trocar de telemóvel).
 - **Exportar resumo diário (CSV)** cria uma tabela por dia para Excel/Numbers.
+
+## Importar receitas
+
+Em **Alimentação → Receitas → Importar** escolhe um ficheiro `.json` de receitas (por exemplo, o das receitas de um ebook).
+O ficheiro fica só contigo (guarda-o no iCloud); não faz parte da app nem deste repositório.
+Importar o mesmo ficheiro outra vez atualiza as receitas, sem as duplicar.
