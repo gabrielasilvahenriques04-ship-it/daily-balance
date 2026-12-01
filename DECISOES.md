@@ -124,3 +124,7 @@
   Jantares, Multa ClassPass, Unhas, Compras girlie, Dia a dia, Transportes, Uber Eats.
 - Tipos de ganho: Salário, Prendas, Reembolsos (à mão) e "Pagamentos de pacientes individuais" (automático, das consultas realizadas).
 - Registos antigos com outros tipos mantêm o seu tipo.
+- "Quotas OPP" acrescentado aos tipos de despesa.
+- Os pagamentos de pacientes são brutos. Contas mostra bruto, Segurança Social, IRS e líquido estimado;
+  o "Saldo líquido" usa o líquido. Valores iniciais: SS 21,4% sobre 70% do rendimento; retenção de IRS 23%
+  (art. 151.º CIRS, desde 2025). São estimativas, alteráveis em "Alterar percentagens" (guardado em settings/finance).

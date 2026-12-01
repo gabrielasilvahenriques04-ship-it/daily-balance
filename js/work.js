@@ -15,7 +15,7 @@ window.DB = window.DB || {};
 
 DB.work = (function () {
   const { store, calc, ui } = DB;
-  const { n0, esc, inputVal, bar } = ui;
+  const { n0, n1, esc, inputVal, bar } = ui;
   const COL = 'appointments';
   const money = v => (v == null || Number.isNaN(v) ? '' : Number.isInteger(v) ? String(v) : v.toFixed(2).replace('.', ','));
 
@@ -212,6 +212,7 @@ DB.work = (function () {
     if (act === 'add-notes') return addNotes();
     if (act === 'm-prev' || act === 'm-next') { month = shiftMonth(month, act === 'm-next' ? 1 : -1); return rerender(); }
     if (act === 'fin-new') return finEdit(null, b.dataset.kind);
+    if (act === 'fin-tax') return taxEdit();
     if (act === 'fin-edit') return finEdit(await store.get('finance', id));
     if (act === 'new') return edit(null, b.dataset.date || (mode === 'dia' ? date : null));
     if (act === 'edit') return edit(await store.get(COL, id));
@@ -465,9 +466,14 @@ DB.work = (function () {
   const shiftMonth = (m, n) => { const [y, mo] = m.split('-').map(Number); const d = new Date(y, mo - 1 + n, 1); return DB.todayKey(d).slice(0, 7); };
   // Tipos escolhidos pela utilizadora (dez. 2026). Registos antigos com outros tipos mantêm o seu.
   const CATS = ['Comida', 'Casa', 'Telemóvel', 'Subscrições', 'Gym', 'Roupa', 'Voos', 'Hotéis', 'Cursos', 'Jantares',
-    'Multa ClassPass', 'Unhas', 'Compras girlie', 'Dia a dia', 'Transportes', 'Uber Eats'];
+    'Multa ClassPass', 'Unhas', 'Compras girlie', 'Dia a dia', 'Transportes', 'Uber Eats', 'Quotas OPP'];
   const INCOME_CATS = ['Salário', 'Prendas', 'Reembolsos'];
   const PATIENTS = 'Pagamentos de pacientes individuais';
+  /* Descontos estimados sobre os pagamentos de pacientes (valores brutos, recibos verdes).
+     Segurança Social: 21,4% sobre 70% do rendimento; IRS: retenção na fonte de 23% (art. 151.º CIRS, desde 2025).
+     São estimativas: a utilizadora pode alterá-las (ex.: isenção no 1.º ano ou dispensa de retenção). */
+  const TAX_DEFAULT = { ssPct: 21.4, ssBase: 70, irsPct: 23 };
+  const taxSettings = async () => ({ ...TAX_DEFAULT, ...((await store.get('settings', 'finance')) || {}) });
 
   async function financeHTML() {
     const [y, m] = month.split('-').map(Number);
@@ -488,7 +494,10 @@ DB.work = (function () {
     });
     const groups = [...by.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'pt'));
     const sum = l => l.reduce((s, x) => s + (x.amount ?? x.total ?? 0), 0);
-    const gIn = sum(groups) + sum(income), gOut = sum(expenses), bal = gIn - gOut;
+    const gIn = sum(groups) + sum(income), gOut = sum(expenses);
+    const tx = await taxSettings(), gross = sum(groups);
+    const ss = gross * tx.ssBase / 100 * tx.ssPct / 100, irs = gross * tx.irsPct / 100, net = gross - ss - irs;
+    const bal = gIn - ss - irs - gOut;   // saldo com os pagamentos de pacientes já sem descontos (estimativa)
     const owed = appts.filter(a => !a.paid).reduce((s, a) => s + (a.price || 0), 0);
 
     // Ganhos por tipo: pagamentos de pacientes (automático, das consultas) + tipos escolhidos à mão
@@ -541,9 +550,9 @@ DB.work = (function () {
         <button type="button" class="icon-btn" data-act="m-next" aria-label="Mês seguinte">›</button>
       </div>
       <dl class="fin-kpis">
-        <div class="fin-kpi">${ic('<path d="M12 19V5M6 11l6-6 6 6"/>', 'pink')}<dt>Ganhos</dt><dd class="num">${eur(gIn)}</dd></div>
+        <div class="fin-kpi">${ic('<path d="M12 19V5M6 11l6-6 6 6"/>', 'pink')}<dt>Ganhos (bruto)</dt><dd class="num">${eur(gIn)}</dd></div>
         <div class="fin-kpi">${ic('<path d="M12 5v14M6 13l6 6 6-6"/>', 'blue')}<dt>Despesas</dt><dd class="num">${eur(gOut)}</dd></div>
-        <div class="fin-kpi bal">${ic('<rect x="3.5" y="6.5" width="17" height="12" rx="2.5"/><path d="M16 12.5h1.5M3.5 10h17"/>', 'beet')}<dt>Saldo</dt><dd class="num ${bal < 0 ? 'neg' : ''}">${bal < 0 ? '−' : ''}${eur(Math.abs(bal))}</dd></div>
+        <div class="fin-kpi bal">${ic('<rect x="3.5" y="6.5" width="17" height="12" rx="2.5"/><path d="M16 12.5h1.5M3.5 10h17"/>', 'beet')}<dt>Saldo líquido</dt><dd class="num ${bal < 0 ? 'neg' : ''}">${bal < 0 ? '−' : ''}${eur(Math.abs(bal))}</dd></div>
         <div class="fin-kpi">${ic('<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>', 'green')}<dt>Por receber</dt><dd class="num">${eur(owed)}</dd></div>
       </dl>
 
@@ -577,6 +586,13 @@ DB.work = (function () {
 
       <section class="card fin-card" aria-label="Ganhos por paciente">
         <div class="row-between"><h2>Pagamentos de pacientes</h2>${groups.length ? `<span class="pill num">${eur(sum(groups))}</span>` : ''}</div>
+        ${gross ? `<dl class="net-box">
+          <div><dt>Bruto</dt><dd class="num">${eur(gross)}</dd></div>
+          <div><dt>Segurança Social <small>${n1(tx.ssPct)}% de ${n0(tx.ssBase)}%</small></dt><dd class="num">−${eur(Math.round(ss * 100) / 100)}</dd></div>
+          <div><dt>IRS <small>retenção ${n1(tx.irsPct)}%</small></dt><dd class="num">−${eur(Math.round(irs * 100) / 100)}</dd></div>
+          <div class="net"><dt>Líquido estimado</dt><dd class="num">${eur(Math.round(net * 100) / 100)}</dd></div>
+        </dl>
+        <button type="button" class="link-btn net-edit" data-act="fin-tax">Estimativa. Alterar percentagens</button>` : ''}
         ${groups.length ? `<div>${groups.map(g => `<div class="pat-row"><span><b>${esc(g.name)}</b> <span class="muted">· ${g.n} consulta${g.n > 1 ? 's' : ''}</span></span>
             <span class="num"><b>${eur(g.total)}</b></span>${bar(g.total, pMax, 'var(--terra)')}</div>`).join('')}</div>`
           : '<p class="muted">Ainda sem consultas realizadas neste mês. As consultas que marcares como realizadas aparecem aqui.</p>'}
@@ -591,6 +607,34 @@ DB.work = (function () {
         </div>
       </section>
       <p class="muted lib-hint">Toca num movimento para o alterar ou apagar. Estes dados ficam só neste telemóvel.</p>`;
+  }
+
+  async function taxEdit() {
+    const tx = await taxSettings();
+    const sh = ui.sheet(`
+      <h2 class="sheet-title">Descontos dos pagamentos</h2>
+      <p class="muted">Os valores dos pacientes são brutos. Aqui ficam os descontos usados para estimar o líquido. Confirma com a tua contabilista: por exemplo, no 1.º ano há isenção de Segurança Social e, abaixo de certo valor anual, podes pedir dispensa de retenção de IRS (põe 0).</p>
+      <form id="tax-form" novalidate>
+        <div class="grid2 tight">
+          <label class="lbl"><span>Segurança Social (%)</span><input class="field" id="tx-ss" inputmode="decimal" value="${inputVal(tx.ssPct)}"></label>
+          <label class="lbl"><span>Sobre (% do rendimento)</span><input class="field" id="tx-base" inputmode="decimal" value="${inputVal(tx.ssBase)}"></label>
+        </div>
+        <label class="lbl"><span>Retenção de IRS (%)</span><input class="field" id="tx-irs" inputmode="decimal" value="${inputVal(tx.irsPct)}"></label>
+        <p class="error" id="tx-err" hidden></p>
+        <div class="sheet-actions">
+          <button type="button" class="btn ghost" id="tx-reset">Repor valores</button>
+          <button type="submit" class="btn">Guardar</button>
+        </div>
+      </form>`);
+    const $ = q => sh.el.querySelector(q);
+    $('#tx-reset').addEventListener('click', async () => { await store.save('settings', { id: 'finance', ...TAX_DEFAULT }); sh.close(); rerender(); });
+    $('#tax-form').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const v = ['#tx-ss', '#tx-base', '#tx-irs'].map(q => calc.parse($(q).value));
+      if (v.some(x => !(x >= 0 && x <= 100))) { $('#tx-err').textContent = 'Usa números entre 0 e 100.'; $('#tx-err').hidden = false; return; }
+      await store.save('settings', { id: 'finance', ssPct: v[0], ssBase: v[1], irsPct: v[2] });
+      sh.close(); rerender();
+    });
   }
 
   function finEdit(f, kind) {
