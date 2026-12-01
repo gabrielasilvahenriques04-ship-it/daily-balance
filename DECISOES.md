@@ -100,4 +100,3 @@
 - As flores das tarefas entram no mesmo jardim dos desafios.
 - Desmarcar ou eliminar uma tarefa feita retira a flor.
 - As tarefas de hoje e atrasadas aparecem no ecrã Hoje; o ecrã completo abre a partir daí (sem novo separador em baixo).
-- Lista pessoal à parte "Coisas que não me posso esquecer", sem data, sempre no topo das Tarefas e no ecrã Hoje. Também dá flores.

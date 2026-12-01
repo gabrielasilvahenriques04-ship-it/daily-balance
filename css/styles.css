@@ -650,8 +650,3 @@ a.card.tap.work-mini { display: grid; gap: 6px; background: var(--baby-pink); bo
 .pend .add-btn { margin-top: 4px; }
 #nt-picks { max-height: 168px; overflow-y: auto; margin-top: 0; }
 #nt-picks .chip.on { background: var(--brown); color: var(--bg); border-color: var(--brown); }
-/* Lista "Coisas que não me posso esquecer" */
-.todo-pins { background: var(--pink-soft); border-color: var(--pink-line); }
-.todo-pins .todo { border-top-color: var(--pink-line); }
-.todo-pins .todo-add-row { margin-top: 6px; }
-.todo-today .sub-title { margin-top: 4px; }
