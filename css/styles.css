@@ -1179,3 +1179,11 @@ div.pt-name { cursor: default; }
 .team-row { display: flex; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; }
 .team-row input { width: 22px; height: 22px; accent-color: var(--brown); flex: none; }
 .team-row > span { flex: 1; display: flex; justify-content: space-between; gap: 10px; }
+/* "Pago": fica destacado quando ativo */
+.appt-task[data-field="paid"] span:last-child { color: var(--muted); font-weight: 500; }
+.appt-task[data-field="paid"].on { background: var(--baby-pink); border-radius: 99px; padding: 4px 12px 4px 6px; justify-self: start; }
+.appt-task[data-field="paid"].on span:last-child { color: var(--brown); font-weight: 700; text-decoration: none; }
+/* links (calendário, editar) numa linha própria para não tapar "Nota de consulta a enviar" */
+.appt-foot { flex-wrap: wrap; }
+.appt-tasks { min-width: 0; flex: 1 1 100%; }
+.appt-links { margin-left: auto; }
