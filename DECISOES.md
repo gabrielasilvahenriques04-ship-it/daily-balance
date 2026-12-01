@@ -199,3 +199,8 @@
 - Ela explicou: quem já pagou e remarcou não deve contar outra vez. "Já pagou" fica a 0 e fora do ganho; desfaz o PR #30 (settings "prepaid-v2" repõe 0).
 - Presente / Remarcado substituem "Confirmar horário" em cada consulta (Presente = realizada). Remarcadas não contam no dia/semana, em Pacientes nem nas notas; o bloco "Confirmar horário" saiu de Pendentes.
 - (Pedido novo) No plano, "Estudo" passa a chamar-se "PhD" e "Outro" passa a "To do" (mesmas cores e dados).
+
+## 2026-12-01 — Tarefas dentro dos dias e semana inteira no Hoje
+- As tarefas com data aparecem na caixa do dia (as atrasadas e por fazer ficam no Hoje). Dá para riscar e editar ali mesmo.
+- O cartão separado de Tarefas saiu do Hoje; as tarefas sem dia ficam no separador Tarefas, com um atalho no fim da caixa Hoje.
+- O Hoje mostra 7 caixas seguidas: hoje primeiro, depois amanhã e o resto dos dias até completar a semana (segunda a domingo).

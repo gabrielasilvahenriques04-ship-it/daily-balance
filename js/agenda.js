@@ -60,10 +60,25 @@ DB.agenda = (function () {
     // refeição ligada a uma receita do ebook: usa a foto da receita (guardada só no telemóvel)
     const items = items0.map(i => (!i.photo && i.recipeId && recipes.has(i.recipeId) ? { ...i, photo: recipes.get(i.recipeId).photo } : i));
     const consult = appts.filter(a => !a.noteOnly).map(a => ({ appt: true, id: a.id, time: a.time, title: `Consulta · ${a.client}`, done: a.done, kind: 'trabalho' }));
-    return [...items, ...consult].sort(byTime);
+    // tarefas (Pessoal/PhD/Work) desse dia; no dia de hoje também as atrasadas e as feitas hoje
+    const today = DB.todayKey();
+    const tasks = (await store.all('todos')).filter(t => t.doneAt ? t.doneDate === date && !!t.due
+      : t.due && (date === today ? t.due <= today : t.due === date))
+      .map(t => ({ task: true, id: t.id, time: t.time, title: t.title, done: !!t.doneAt, cat: t.cat, due: t.due,
+        late: DB.todos.isLate(t) }));
+    return [...items, ...consult, ...tasks].sort(byTime);
   }
 
   function rowHTML(it) {
+    if (it.task) {
+      const c = DB.todos.cat(it.cat), today = DB.todayKey();
+      const when = it.late && it.due < today ? `atrasada · ${ui.shortDate(it.due)}` : it.time || 'sem hora';
+      return `<li class="plan-row plan-task ${it.done ? 'done' : ''}" data-color="tarefa">
+        <button type="button" class="plan-tick-btn" data-act="todo-toggle" data-id="${esc(it.id)}" aria-pressed="${it.done}" aria-label="${it.done ? 'Desmarcar' : 'Marcar como feita'}: ${esc(it.title)}"><span class="plan-tick ${it.done ? 'on' : ''}"></span></button>
+        <button type="button" class="plan-main" data-act="todo-edit" data-id="${esc(it.id)}"><b>${esc(it.title)}</b>
+          <span class="muted"><span class="${it.late ? 'late' : ''}">${esc(when)}</span> · tarefa</span></button>
+        <span class="cat-tag ${esc(c.key)}">${esc(c.label)}</span></li>`;
+    }
     const k = kind(it.kind);
     if (it.appt) return `<li class="plan-row plan-appt ${it.done ? 'done' : ''}" data-color="consulta">
         <span class="plan-tick ${it.done ? 'on' : ''}" aria-hidden="true"></span>
@@ -79,10 +94,10 @@ DB.agenda = (function () {
 
   /* Evento do Calendário do iPhone (duração pela hora de fim; sem fim, 30 min; consultas 50 min) */
   const mins = (a, b) => { if (!a || !b) return 0; const [h1, m1] = a.split(':').map(Number), [h2, m2] = b.split(':').map(Number); return (h2 * 60 + m2) - (h1 * 60 + m1); };
-  const calEvent = (it, date) => ({ uid: (it.appt ? 'consulta-' : 'plano-') + it.id, title: it.title, date: it.date || date,
+  const calEvent = (it, date) => ({ uid: (it.appt ? 'consulta-' : it.task ? 'tarefa-' : 'plano-') + it.id, title: it.title, date: it.date || date,
     time: it.time || null, minutes: it.appt ? 50 : (mins(it.time, it.endTime) > 0 ? mins(it.time, it.endTime) : 30) });
 
-  async function cardHTML(date, title, icon) {
+  async function cardHTML(date, title, icon, extra = '') {
     const list = await dayItems(date);
     const d = DB.keyToDate(date).toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' });
     const done = list.filter(x => x.done).length;
@@ -90,9 +105,10 @@ DB.agenda = (function () {
       <section class="card plan-card" data-date="${esc(date)}" aria-label="${esc(title)}">
         <div class="row-between"><div class="dash-tile-head">${icon}<div><h2>${esc(title)}</h2><p class="muted plan-date">${esc(d)}</p></div></div>
           ${list.length ? `<span class="pill num">${done}/${list.length}</span>` : ''}</div>
-        ${list.length ? `<ul class="plan-list">${list.map(rowHTML).join('')}</ul>` : `<p class="muted">Nada planeado${title === 'Amanhã' ? ' para amanhã' : ''}.</p>`}
+        ${list.length ? `<ul class="plan-list">${list.map(rowHTML).join('')}</ul>` : '<p class="muted">Nada planeado.</p>'}
         <div class="row-between plan-foot"><button type="button" class="add-btn" data-act="plan-new" data-date="${esc(date)}">+ Acrescentar</button>
           ${list.length ? `<button type="button" class="link-btn" data-act="plan-cal" data-date="${esc(date)}">Pôr no Calendário</button>` : ''}</div>
+        ${extra}
       </section>`;
   }
 
@@ -100,7 +116,20 @@ DB.agenda = (function () {
     const t = DB.todayKey();
     const sun = '<span class="dash-ico tone-pink" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg></span>';
     const moon = '<span class="dash-ico tone-blue" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19 14.5A7.5 7.5 0 1 1 9.5 5a6 6 0 0 0 9.5 9.5Z"/></svg></span>';
-    return (await cardHTML(t, 'Hoje', sun)) + (await cardHTML(DB.shiftKey(t, 1), 'Amanhã', moon));
+    const cal = '<span class="dash-ico tone-beet" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h20M8 3v4M16 3v4"/></svg></span>';
+    // tarefas sem dia: não entram em nenhuma caixa; ficam acessíveis pelo ecrã Tarefas
+    const todos = await store.all('todos');
+    const undated = todos.filter(x => !x.doneAt && !x.due).length;
+    const link = `<a class="plan-tasks-link" href="#tarefas">${undated ? `${undated} ${undated === 1 ? 'tarefa' : 'tarefas'} sem dia · ` : ''}Abrir tarefas</a>`;
+    // 7 dias seguidos: hoje primeiro, depois amanhã e os dias seguintes (a semana toda, de segunda a domingo)
+    const out = [];
+    for (let i = 0; i < 7; i++) {
+      const k = DB.shiftKey(t, i);
+      const wd = DB.keyToDate(k).toLocaleDateString('pt-PT', { weekday: 'long' });
+      const title = i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : wd.charAt(0).toUpperCase() + wd.slice(1);
+      out.push(await cardHTML(k, title, i === 0 ? sun : i === 1 ? moon : cal, i === 0 ? link : ''));
+    }
+    return out.join('');
   }
 
   async function edit(it, date, rerender) {
@@ -202,6 +231,8 @@ DB.agenda = (function () {
     el.querySelectorAll('.plan-card').forEach(card => card.addEventListener('click', async e => {
       const t = e.target.closest('[data-act]'); if (!t) return;
       if (t.dataset.act === 'plan-new') return edit(null, t.dataset.date, rerender);
+      if (t.dataset.act === 'todo-toggle') { await DB.todos.toggle(t.dataset.id); return rerender(); }
+      if (t.dataset.act === 'todo-edit') return DB.todos.edit(t.dataset.id, rerender);
       if (t.dataset.act === 'plan-cal') return DB.cal.open((await dayItems(t.dataset.date)).map(i => calEvent(i, t.dataset.date)), 'plano');
       const it = await store.get(COL, t.dataset.id); if (!it) return;
       if (t.dataset.act === 'plan-toggle') { await store.save(COL, { ...it, done: !it.done }); return rerender(); }

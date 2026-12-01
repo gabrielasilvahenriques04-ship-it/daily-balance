@@ -138,7 +138,6 @@
 
       ${await DB.agenda.cardsHTML()}
 
-      ${await DB.todos.todayCardHTML()}
 
       ${await DB.journal.todayCardHTML()}
 
