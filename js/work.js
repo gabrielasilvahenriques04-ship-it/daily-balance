@@ -189,12 +189,15 @@ DB.work = (function () {
     // inclui as notas acrescentadas à mão (consultas que não estão na agenda)
     const notes = sort(all.filter(a => a.noteOnly ? !a.noteSent : needsNote(a)));
     const owed = toPay.reduce((s, a) => s + (a.price || 0), 0);
+    // faturas-recibo por passar: consultas pagas dos pacientes dela (não as partilhadas com a colega)
+    const clients = await allClients();
+    const toInvoice = sort(appts.filter(a => a.paid && !a.prepaid && (a.price || 0) > 0 && !a.invoiced && isOwn(clientOf(a, clients))));
     const row = (a, field, extra = '') => `<li>
         <button type="button" class="pend-row" data-act="flag" data-field="${field}" data-id="${esc(a.id)}" aria-pressed="false">
           <span class="tick sm" aria-hidden="true"></span>
           <span class="pend-main"><b>${esc(a.client)}</b><span class="muted">${esc(when(a))}${extra}</span></span>
-          ${field === 'paid' ? `<span class="num pend-val">${eur(a.price)}</span>` : ''}
-        </button></li>`;
+          ${field === 'paid' || field === 'invoiced' ? `<span class="num pend-val">${eur(a.price)}</span>` : ''}
+        </button>${field === 'invoiced' ? `<button type="button" class="chip inv-go" data-act="inv" data-id="${esc(a.id)}">Passar</button>` : ''}</li>`;
     const block = (title, sub, list, field, empty, cls) => `
       <section class="card pend ${cls}">
         <div class="row-between"><h2>${title}</h2>${list.length ? `<span class="pill num">${sub}</span>` : ''}</div>
@@ -205,6 +208,7 @@ DB.work = (function () {
       <p class="muted lib-hint">Toca no círculo quando estiver tratado: a pessoa sai desta lista.</p>
       ${block('Confirmar horário', `${toConfirm.length}`, toConfirm, 'confirmed', 'Ninguém por confirmar nas próximas 2 semanas.', 'pend-blue')}
       ${block('Por pagar', eur(owed), toPay, 'paid', 'Tudo pago.', 'pend-pink')}
+      ${block('Faturas-recibo por passar', `${toInvoice.length}`, toInvoice, 'invoiced', 'Não tens faturas-recibo por passar.', 'pend-inv')}
       ${block('Notas de consulta a enviar', `${notes.length}`, notes, 'noteSent', 'Não tens notas por enviar.', '').replace('</section>',
         '<button type="button" class="add-btn" data-act="add-notes">+ Acrescentar nomes</button><p class="muted small-note">Para consultas que não estão na agenda (por exemplo, de antes de usares a app).</p></section>')}`;
   }
@@ -222,6 +226,8 @@ DB.work = (function () {
     if (act === 'client-edit') return clientEdit(await store.get('clients', id));
     if (act === 'pt-n' || act === 'pt-paid' || act === 'pt-book') { await patientAction(act, b.dataset.k, Number(b.dataset.d || 0)); return rerender(); }
     if (act === 'pt-paste') return pastePlan();
+    if (act === 'pt-inv') return invoiceForMonth(b.dataset.k);
+    if (act === 'inv') return invoiceForAppt(id);
     if (act === 'add-notes') return addNotes();
     if (act === 'm-prev' || act === 'm-next') { month = shiftMonth(month, act === 'm-next' ? 1 : -1); return rerender(); }
     if (act === 'fin-new') return finEdit(null, b.dataset.kind);
@@ -236,7 +242,7 @@ DB.work = (function () {
       const a = await store.get(COL, id);
       if (!a) return;
       const f = act === 'toggle' ? 'done' : b.dataset.field;
-      if (!['done', 'confirmed', 'paid', 'noteSent'].includes(f)) return;
+      if (!['done', 'confirmed', 'paid', 'noteSent', 'invoiced'].includes(f)) return;
       a[f] = !a[f];
       await store.save(COL, a);
       return rerender();
@@ -348,6 +354,7 @@ DB.work = (function () {
         <label class="lbl"><span>Valor por consulta (€)</span><input class="field" id="cl-price" inputmode="decimal" autocomplete="off" value="${c ? money(c.price) : ''}"></label>
         <label class="lbl"><span>Parte da colega (%)</span><input class="field" id="cl-split" inputmode="decimal" autocomplete="off" placeholder="0" value="${c && c.split ? money(c.split) : ''}"></label>
         <p class="muted">O valor por consulta é a tua parte. Se a consulta é partilhada 70/30, escreve 30 aqui.</p>
+        <label class="lbl"><span>Contribuinte (NIF)</span><input class="field" id="cl-nif" inputmode="numeric" autocomplete="off" maxlength="11" placeholder="Para a fatura-recibo" value="${c && c.nif ? esc(c.nif) : ''}"></label>
         <p class="error" id="cl-err" hidden></p>
         <div class="sheet-actions">
           ${c ? '<button type="button" class="btn danger-ghost" id="cl-del">Eliminar</button>' : '<button type="button" class="btn ghost" id="cl-back">Cancelar</button>'}
@@ -366,7 +373,9 @@ DB.work = (function () {
       if (!(price >= 0)) return err('Indica o valor (ex.: 38,50).');
       const split = calc.parse($('#cl-split').value || '0');
       if (!(split >= 0 && split < 100)) return err('A parte da colega é uma percentagem entre 0 e 99.');
-      await store.save('clients', { ...(c || {}), name, price, split });
+      const nif = $('#cl-nif').value.replace(/\D/g, '');
+      if (nif && !nifOk(nif)) return err('Este NIF não parece certo. Confirma os 9 dígitos.');
+      await store.save('clients', { ...(c || {}), name, price, split, nif });
       clientsSheet(); rerender();
     });
   }
@@ -537,6 +546,8 @@ DB.work = (function () {
       const toPay = r.appts.filter(a => !a.prepaid);
       r.paid = p.paid != null ? p.paid : (toPay.length > 0 && toPay.every(a => a.paid));
       r.book = p.book || '';
+      const toInv = r.appts.filter(a => !a.prepaid && (a.price || 0) > 0);
+      r.inv = !!p.inv || (toInv.length > 0 && toInv.every(a => a.invoiced));
     });
     return { rows: [...rows.values()], clients };
   }
@@ -578,6 +589,7 @@ DB.work = (function () {
           </span>
           ${r.n ? `<button type="button" class="chip pt-paid" data-act="pt-paid" data-k="${esc(r.k)}" aria-pressed="${r.paid}">${r.paid ? '✓ Pago' : 'Por pagar'}</button>` : ''}
           <button type="button" class="chip pt-book${r.book ? '' : ' empty'}" data-act="pt-book" data-k="${esc(r.k)}">${esc(r.book || 'Marcado?')}</button>
+          ${r.n && !(r.split > 0) ? `<button type="button" class="chip pt-inv" data-act="pt-inv" data-k="${esc(r.k)}" aria-pressed="${r.inv}">${r.inv ? '✓ Fatura' : 'Fatura-recibo'}</button>` : ''}
         </div>
       </li>`;
     };
@@ -630,6 +642,91 @@ DB.work = (function () {
         <ul class="pt-list">${none.map(row).join('')}</ul>
       </section>` : ''}
       ${clients.length ? '' : '<button type="button" class="btn full" data-act="clients">+ Juntar pacientes</button>'}`;
+  }
+
+  /* ---------- Fatura-recibo (recibos verdes) ----------
+     A app não emite faturas: isso só se faz no Portal das Finanças.
+     Aqui junta-se o que é preciso (nome, NIF, valor, data, descrição),
+     cada coisa com "Copiar", e abre-se o Portal. Só para pacientes dela
+     (não partilhados com a colega, que lhe paga tudo junto).
+     O NIF fica só no telemóvel, na ficha do paciente. */
+  const PORTAL = 'https://irs.portaldasfinancas.gov.pt/recibos/portal/emitir/emitirDocumentos';
+  const nifOk = v => {
+    const d = String(v || '').replace(/\D/g, '');
+    if (d.length !== 9) return false;
+    const s = [...d.slice(0, 8)].reduce((t, x, i) => t + Number(x) * (9 - i), 0);
+    const c = 11 - (s % 11);
+    return (c >= 10 ? 0 : c) === Number(d[8]);
+  };
+  const clientOf = (a, clients) => clients.find(c => c.id === a.clientId) || clients.find(c => norm(c.name) === norm(a.client)) || null;
+  const isOwn = c => !(c && c.split > 0);
+
+  async function copyText(t, btn) {
+    try { await navigator.clipboard.writeText(t); }
+    catch {
+      const ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.append(ta); ta.select();
+      try { document.execCommand('copy'); } catch { /* sem cópia: o texto fica visível para copiar à mão */ }
+      ta.remove();
+    }
+    if (btn) { btn.textContent = 'Copiado ✓'; setTimeout(() => (btn.textContent = 'Copiar'), 1600); }
+  }
+
+  /* inv: { client (registo ou null), name, amount, date: 'AAAA-MM-DD', desc, done: async () => {} } */
+  function invoiceSheet(inv) {
+    const nif = inv.client && inv.client.nif ? inv.client.nif : '';
+    const dTxt = DB.keyToDate(inv.date).toLocaleDateString('pt-PT');
+    const field = (label, value, key) => `<div class="inv-field"><span class="muted">${label}</span>
+        <b class="${key === 'amount' ? 'num' : ''}">${esc(value)}</b>
+        <button type="button" class="chip" data-copy="${esc(value)}">Copiar</button></div>`;
+    const sh = ui.sheet(`
+      <h2 class="sheet-title">Passar fatura-recibo</h2>
+      <p class="muted">A fatura passa-se no Portal das Finanças (Faturas e Recibos Verdes → Emitir). Copia cada dado daqui.</p>
+      <div class="inv-box">
+        ${field('Nome', inv.name, 'name')}
+        ${nif ? field('Contribuinte (NIF)', nif, 'nif') : `<div class="inv-field"><span class="muted">Contribuinte (NIF)</span>
+          <input class="field" id="inv-nif" inputmode="numeric" autocomplete="off" maxlength="11" placeholder="9 dígitos">
+          <button type="button" class="chip" id="inv-nif-save">Guardar</button></div><p class="error" id="inv-err" hidden></p>`}
+        ${field('Valor (€)', (inv.amount || 0).toFixed(2).replace('.', ','), 'amount')}
+        ${field('Data', dTxt, 'date')}
+        ${field('Descrição', inv.desc, 'desc')}
+      </div>
+      <a class="btn full" href="${PORTAL}" target="_blank" rel="noopener">Abrir Portal das Finanças</a>
+      <button type="button" class="btn ghost full" id="inv-done">Já passei a fatura-recibo</button>
+      <p class="muted small-note">Sem IVA (isenção do art. 9.º do CIVA para psicólogos), confirma no Portal como costumas fazer.</p>`);
+    const $ = q => sh.el.querySelector(q);
+    sh.el.addEventListener('click', e => { const b = e.target.closest('[data-copy]'); if (b) copyText(b.dataset.copy, b); });
+    const save = $('#inv-nif-save');
+    if (save) save.addEventListener('click', async () => {
+      const v = $('#inv-nif').value.replace(/\D/g, '');
+      if (!nifOk(v)) { $('#inv-err').textContent = 'Este NIF não parece certo. Confirma os 9 dígitos.'; $('#inv-err').hidden = false; return; }
+      if (inv.client) inv.client = await store.save('clients', { ...inv.client, nif: v });
+      invoiceSheet(inv);
+    });
+    $('#inv-done').addEventListener('click', async () => { await inv.done(); sh.close(); rerender(); });
+  }
+
+  async function invoiceForAppt(id) {
+    const a = await store.get(COL, id);
+    if (!a) return;
+    const c = clientOf(a, await allClients());
+    invoiceSheet({ client: c, name: c ? c.name : a.client, amount: a.price || 0, date: DB.todayKey(),
+      desc: `Consulta de psicologia (${DB.keyToDate(a.date).toLocaleDateString('pt-PT')})`,
+      done: async () => store.save(COL, { ...a, invoiced: true }) });
+  }
+
+  async function invoiceForMonth(k) {
+    const { rows } = await patientRows();
+    const r = rows.find(x => x.k === k);
+    if (!r) return;
+    const c = r.id ? await store.get('clients', r.id) : null;
+    const mLabel = new Date(month + '-01T12:00').toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
+    invoiceSheet({ client: c, name: r.name, amount: r.her, date: DB.todayKey(),
+      desc: `${r.n} ${r.n === 1 ? 'consulta' : 'consultas'} de psicologia (${mLabel})`,
+      done: async () => {
+        for (const a of r.appts) if (!a.prepaid && (a.price || 0) > 0 && !a.invoiced) await store.save(COL, { ...a, invoiced: true });
+        await planSet(k, { inv: true });
+      } });
   }
 
   async function planSet(k, patch) {

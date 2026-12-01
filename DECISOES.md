@@ -176,3 +176,8 @@
 - Número de consultas do mês vem da agenda e pode ser mudado com − e +; "Pago" e "Marcado" (A marcar na C., Enviar Mp, Marcado) ficam por mês em settings "wplan-AAAA-MM".
 - Totais por grupo (partilhadas / só dela): Total, Já pago, A pagar, em bruto e sem IRS e Segurança Social (valores de Contas). Resumo Dinheiro − Gastos (despesas de Contas) = Total.
 - "Colar do Excel" lê a tabela do mês (colunas por tabs) e junta nomes curtos ao paciente com o valor mais parecido.
+
+## Fatura-recibo (ajuda, não emite)
+- A app não emite faturas (só o Portal das Finanças ou software certificado). Junta nome, NIF, valor, data e descrição com "Copiar" e abre o Portal.
+- Só para os pacientes dela (sem parte da colega): a colega paga-lhe as partilhadas em conjunto.
+- NIF guardado na ficha do paciente, só no telemóvel, validado pelo dígito de controlo. Consultas pagas sem fatura aparecem em Pendentes; "Já passei" marca invoiced.
