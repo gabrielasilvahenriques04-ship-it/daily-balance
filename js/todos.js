@@ -7,6 +7,8 @@
    - As flores das tarefas entram no mesmo jardim dos desafios.
    - As flores são calculadas a partir das tarefas: desmarcar ou
      eliminar uma tarefa feita retira a flor.
+   - Lista à parte "Coisas que não me posso esquecer" (pessoal,
+     sem data): tarefas com pin = true, sempre no topo.
    Os dados ficam só no telemóvel (IndexedDB), como o resto da app.
    ========================================================= */
 window.DB = window.DB || {};
@@ -48,7 +50,7 @@ DB.todos = (function () {
   /* Agrupa as tarefas por fazer: atrasadas, hoje, amanhã, próximos dias, sem data */
   function groups(list) {
     const d = today(), tm = DB.shiftKey(d, 1);
-    const open = list.filter(t => !t.doneAt).sort(byDue);
+    const open = list.filter(t => !t.doneAt && !t.pin).sort(byDue);
     return [
       ['Atrasadas', open.filter(t => t.due && t.due < d)],
       ['Hoje', open.filter(t => t.due === d)],
@@ -90,7 +92,7 @@ DB.todos = (function () {
         aria-label="${t.doneAt ? 'Desmarcar' : 'Marcar como feita'}: ${esc(t.title)}"><span class="tick ${t.doneAt ? 'on' : ''}"></span></button>
       <button type="button" class="todo-main" data-act="todo-edit" data-id="${esc(t.id)}">
         <b>${esc(t.title)}</b>
-        <span class="todo-meta"><span class="cat-tag ${esc(c.key)}">${esc(c.label)}</span>${t.due ? `<span class="${late ? 'late' : ''}">${esc(whenText(t))}</span>` : ''}${t.note ? '<span aria-label="tem nota">· nota</span>' : ''}</span>
+        <span class="todo-meta">${t.pin ? '' : `<span class="cat-tag ${esc(c.key)}">${esc(c.label)}</span>`}${t.due ? `<span class="${late ? 'late' : ''}">${esc(whenText(t))}</span>` : ''}${t.note ? '<span aria-label="tem nota">· nota</span>' : ''}</span>
       </button></li>`;
   }
 
@@ -105,11 +107,24 @@ DB.todos = (function () {
     const seg = [['todas', 'Todas'], ...CATS.map(c => [c.key, c.label])]
       .map(([k, l]) => `<button type="button" data-filter="${k}" aria-pressed="${filter === k}">${l}</button>`).join('');
     const defCat = filter === 'todas' ? lastCat : filter;
+    const pins = list.filter(t => t.pin && !t.doneAt).sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
+    const pinCard = filter === 'todas' || filter === 'pessoal' ? `
+      <section class="card todo-group todo-pins" aria-label="Coisas que não me posso esquecer">
+        <h2>Coisas que não me posso esquecer ${pins.length ? `<span class="muted num">${pins.length}</span>` : ''}</h2>
+        ${pins.length ? `<ul class="todo-list">${pins.map(row).join('')}</ul>` : ''}
+        <form class="todo-add-row" id="p-add" novalidate>
+          <label class="sr" for="p-title">Juntar à lista</label>
+          <input class="field" id="p-title" placeholder="Juntar à lista" autocomplete="off" enterkeyhint="done">
+          <button type="submit" class="btn">Juntar</button>
+        </form>
+      </section>` : '';
 
     view.innerHTML = `
       <header class="top"><p class="weekday">Lembretes</p><h1>Tarefas</h1></header>
       <div class="seg seg4" role="group" aria-label="Categorias">${seg}</div>
       ${DB.persistent ? '' : '<p class="demo-note">Pré-visualização: os dados não ficam guardados depois de fechar.</p>'}
+
+      ${pinCard}
 
       <form class="card todo-add" id="t-add" novalidate>
         <label class="sr" for="t-title">Nova tarefa</label>
@@ -158,6 +173,15 @@ DB.todos = (function () {
   const rerender = () => render(view);
 
   function bindAdd() {
+    const pf = view.querySelector('#p-add');
+    if (pf) pf.addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const title = pf.querySelector('#p-title').value.trim();
+      if (!title) return pf.querySelector('#p-title').focus();
+      await save({ title, cat: 'pessoal', pin: true, due: null, time: null, note: '', doneAt: null, doneDate: null });
+      await rerender();
+      view.querySelector('#p-title').focus();
+    });
     const f = view.querySelector('#t-add');
     const $ = s => f.querySelector(s);
     f.addEventListener('click', e => {
@@ -225,6 +249,7 @@ DB.todos = (function () {
           <label class="lbl"><span>Hora</span><input class="field" type="time" id="e-time" value="${esc(t.time || '')}"></label>
         </div>
         <label class="lbl"><span>Nota</span><textarea class="field" id="e-note" rows="3">${esc(t.note || '')}</textarea></label>
+        <label class="check"><input type="checkbox" id="e-pin" ${t.pin ? 'checked' : ''}> Na lista “Coisas que não me posso esquecer”</label>
         ${t.doneAt ? `<p class="muted">Feita ${esc(ui.shortDate(t.doneDate))}. Eliminar esta tarefa tira a flor dela do jardim.</p>` : ''}
         <p class="error" id="e-err" hidden></p>
         <div class="sheet-actions">
@@ -243,7 +268,7 @@ DB.todos = (function () {
       if (!title) { $('#e-err').textContent = 'Escreve o que tens a fazer.'; $('#e-err').hidden = false; return; }
       const due = $('#e-date').value || null;
       await save({ ...t, title, cat: sh.el.querySelector('[data-cat][aria-pressed=true]').dataset.cat,
-        due, time: due ? ($('#e-time').value || null) : null, note: $('#e-note').value.trim() });
+        due, time: due ? ($('#e-time').value || null) : null, note: $('#e-note').value.trim(), pin: $('#e-pin').checked });
       sh.close(); after();
     });
     $('#e-del').addEventListener('click', async () => {
@@ -268,16 +293,18 @@ DB.todos = (function () {
   async function todayCardHTML() {
     const list = await all();
     const d = today();
-    const due = list.filter(t => !t.doneAt && t.due && t.due <= d).sort(byDue);
+    const due = list.filter(t => !t.doneAt && !t.pin && t.due && t.due <= d).sort(byDue);
+    const pins = list.filter(t => t.pin && !t.doneAt).sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
     const doneToday = list.filter(t => t.doneDate === d).length;
-    const later = list.filter(t => !t.doneAt && (!t.due || t.due > d)).length;
+    const later = list.filter(t => !t.doneAt && !t.pin && (!t.due || t.due > d)).length;
     const top = due.slice(0, 6);
     return `
       <section class="card todo-today" aria-label="Tarefas">
         <div class="row-between"><h2>Tarefas</h2>
           <span class="num muted">${doneToday ? `<b>${doneToday}</b> ${doneToday === 1 ? 'flor' : 'flores'} hoje` : ''}</span></div>
+        ${pins.length ? `<h3 class="sub-title">Não me posso esquecer</h3><ul class="todo-list">${pins.map(row).join('')}</ul>${top.length ? '<h3 class="sub-title">Para hoje</h3>' : ''}` : ''}
         ${top.length ? `<ul class="todo-list">${top.map(row).join('')}</ul>${due.length > top.length ? `<p class="muted small-note">e mais ${due.length - top.length} para hoje</p>` : ''}`
-          : `<p class="muted">${later ? 'Nada marcado para hoje.' : 'Sem tarefas. Junta lembretes do que tens a fazer.'}</p>`}
+          : pins.length ? '' : `<p class="muted">${later ? 'Nada marcado para hoje.' : 'Sem tarefas. Junta lembretes do que tens a fazer.'}</p>`}
         ${later && top.length ? `<p class="muted small-note">${later} ${later === 1 ? 'tarefa' : 'tarefas'} para outros dias</p>` : ''}
         <a class="card-link" href="#tarefas">${list.length ? 'Abrir tarefas' : 'Juntar tarefa'}</a>
       </section>`;
