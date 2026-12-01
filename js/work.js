@@ -52,6 +52,7 @@ DB.work = (function () {
   /* ---------- Render principal ---------- */
   async function render(el) {
     view = el;
+    await teamMigrate();
     const seg = [['dia', 'Dia'], ['semana', 'Semana'], ['pendentes', 'Pendentes'], ['contas', 'Contas']]
       .map(([k, l]) => `<button type="button" data-act="mode" data-mode="${k}" aria-pressed="${mode === k}">${l}</button>`).join('');
     const body = mode === 'dia' ? await dayHTML() : mode === 'semana' ? await weekHTML() : mode === 'pendentes' ? await pendingHTML()
@@ -215,7 +216,7 @@ DB.work = (function () {
       <p class="muted lib-hint">Toca no círculo quando estiver tratado: a pessoa sai desta lista.</p>
       ${block('Confirmar horário', `${toConfirm.length}`, toConfirm, 'confirmed', 'Ninguém por confirmar nas próximas 2 semanas.', 'pend-blue')}
       ${block('Por pagar', eur(owed), toPay, 'paid', 'Tudo pago.', 'pend-pink').replace('</section>', clinicDue > 0
-        ? `<button type="button" class="add-btn" data-act="mode" data-mode="pacientes">Clínica: ${eur(clinicDue)} a receber no fim do mês ›</button></section>` : '</section>')}
+        ? `<button type="button" class="add-btn" data-act="mode" data-mode="pacientes">Equipa: ${eur(clinicDue)} a receber no fim do mês ›</button></section>` : '</section>')}
       ${block('Faturas-recibo por passar', `${toInvoice.length}`, toInvoice, 'invoiced', 'Não tens faturas-recibo por passar.', 'pend-inv')}
       ${block('Notas de consulta a enviar', `${notes.length}`, notes, 'noteSent', 'Não tens notas por enviar.', '').replace('</section>',
         '<button type="button" class="add-btn" data-act="add-notes">+ Acrescentar nomes</button><p class="muted small-note">Para consultas que não estão na agenda (por exemplo, de antes de usares a app).</p></section>')}`;
@@ -234,6 +235,7 @@ DB.work = (function () {
     if (act === 'client-edit') return clientEdit(await store.get('clients', id));
     if (act === 'pt-n' || act === 'pt-paid' || act === 'pt-book') { await patientAction(act, b.dataset.k, Number(b.dataset.d || 0)); return rerender(); }
     if (act === 'pt-paste') return pastePlan();
+    if (act === 'pt-team') return teamSheet();
     if (act === 'clinic-paid') { await clinicToggle(); return rerender(); }
     if (act === 'pt-inv') return invoiceForMonth(b.dataset.k);
     if (act === 'inv') return invoiceForAppt(id);
@@ -361,8 +363,8 @@ DB.work = (function () {
       <form id="cl-form" novalidate>
         <label class="lbl"><span>Nome</span><input class="field" id="cl-name" autocomplete="off" value="${c ? esc(c.name) : ''}"></label>
         <label class="lbl"><span>Valor por consulta (€)</span><input class="field" id="cl-price" inputmode="decimal" autocomplete="off" value="${c ? money(c.price) : ''}"></label>
-        <label class="lbl"><span>Parte da colega (%)</span><input class="field" id="cl-split" inputmode="decimal" autocomplete="off" placeholder="0" value="${c && c.split ? money(c.split) : ''}"></label>
-        <p class="muted">O valor por consulta é a tua parte. Se a consulta é partilhada 70/30, escreve 30 aqui.</p>
+        <label class="lbl"><span>Paciente da equipa: parte da clínica (%)</span><input class="field" id="cl-split" inputmode="decimal" autocomplete="off" placeholder="0" value="${c && c.split ? money(c.split) : ''}"></label>
+        <p class="muted">O valor por consulta é a tua parte. Para os pacientes da equipa (70/30) escreve 30; para os autónomos deixa vazio.</p>
         <label class="lbl"><span>Contribuinte (NIF)</span><input class="field" id="cl-nif" inputmode="numeric" autocomplete="off" maxlength="11" placeholder="Para a fatura-recibo" value="${c && c.nif ? esc(c.nif) : ''}"></label>
         <p class="error" id="cl-err" hidden></p>
         <div class="sheet-actions">
@@ -662,12 +664,13 @@ DB.work = (function () {
         <p class="muted pt-note">Dinheiro: a tua parte do mês sem impostos. Gastos: as despesas deste mês em Contas.</p>
       </section>
       <div class="pt-actions">
+        <button type="button" class="btn ghost" data-act="pt-team">Quem é da equipa?</button>
         <button type="button" class="btn ghost" data-act="pt-paste">Colar do Excel</button>
         <button type="button" class="btn ghost" data-act="clients">Editar lista</button>
       </div>
       ${withS.length ? '' : '<p class="muted">Ainda não há consultas neste mês. Usa + num paciente, marca consultas na agenda ou cola a tabela do Excel.</p>'}
-      ${group('Pacientes da clínica', shared, true)}
-      ${group(shared.length ? 'Os teus pacientes' : 'Com consultas', solo, false)}
+      ${group('Pacientes da equipa', shared, true)}
+      ${group(shared.length ? 'Pacientes autónomos' : 'Com consultas', solo, false)}
       ${none.length ? `<section class="card fin-card" aria-label="Sem consultas este mês">
         <h2>Sem consultas este mês (${none.length})</h2>
         <ul class="pt-list">${none.map(row).join('')}</ul>
@@ -758,6 +761,37 @@ DB.work = (function () {
         for (const a of r.appts) if (!a.prepaid && (a.price || 0) > 0 && !a.invoiced) await store.save(COL, { ...a, invoiced: true });
         await planSet(k, { inv: true });
       } });
+  }
+
+  /* ---------- Pacientes da equipa ----------
+     Os pacientes da equipa (clínica) pagam-lhe 38,50 € por consulta, todos juntos no fim do mês.
+     Na primeira vez, quem tem 38,50 € e ainda não tem partilha passa a ser da equipa (70/30).
+     Depois escolhe-se à mão em "Quem é da equipa?". */
+  const TEAM_SPLIT = 30;
+  async function teamMigrate() {
+    if (await store.get('settings', 'team-v1')) return;
+    for (const c of await allClients()) if (!(c.split > 0) && Math.abs((c.price || 0) - 38.5) < 0.001) await store.save('clients', { ...c, split: TEAM_SPLIT });
+    await store.save('settings', { id: 'team-v1', done: true });
+  }
+
+  async function teamSheet() {
+    const list = (await allClients()).sort((a, b) => a.name.localeCompare(b.name, 'pt'));
+    const sh = ui.sheet(`
+      <h2 class="sheet-title">Quem é da equipa?</h2>
+      <p class="muted">Marca os pacientes da equipa: são pagos todos juntos no fim do mês, com retenção na fonte. Os outros são os teus pacientes autónomos.</p>
+      <ul class="team-list">${list.map(c => `<li><label class="team-row">
+        <input type="checkbox" value="${esc(c.id)}"${c.split > 0 ? ' checked' : ''}>
+        <span><b>${esc(c.name)}</b><span class="muted num">${eur(c.price)}</span></span></label></li>`).join('')}</ul>
+      <button type="button" class="btn full" id="team-save">Guardar</button>`);
+    sh.el.querySelector('#team-save').addEventListener('click', async () => {
+      for (const box of sh.el.querySelectorAll('.team-list input')) {
+        const c = list.find(x => x.id === box.value);
+        if (!c || box.checked === (c.split > 0)) continue;
+        await store.save('clients', { ...c, split: box.checked ? TEAM_SPLIT : 0 });
+      }
+      sh.close();
+      rerender();
+    });
   }
 
   async function planSet(k, patch) {

@@ -186,3 +186,7 @@
 - Pacientes com parte da colega (as consultas a 38,50 €) são pagos pela clínica todos juntos no fim do mês, com retenção na fonte do IRS. Um só "Recebido" por mês (plano wplan, campo clinicPaid) que marca também essas consultas como pagas.
 - Caixa "A receber no fim do mês" com a data (último dia do mês), a parte dela, a retenção, o valor que recebe e quanto guardar para a Segurança Social.
 - Essas consultas saem de Pendentes → Por pagar; aparece só uma linha com o valor da clínica. "Pago" e fatura-recibo por consulta ficam só para os pacientes dela.
+
+## Pacientes da equipa
+- "Equipa" = pacientes com parte da clínica (split > 0). Na primeira abertura, quem tem 38,50 € sem partilha passa a ser da equipa (70/30), uma só vez (settings "team-v1").
+- "Quem é da equipa?" em Pacientes permite marcar/desmarcar à mão. Os outros são "autónomos".
