@@ -128,13 +128,7 @@
         </div>
       </section>
 
-      ${work ? `<a class="card tap dash-plan" href="#work" aria-label="Consultas de hoje">
-        <div class="row-between"><h2>Consultas de hoje</h2><span class="pill num">${DB.work.eur(work.t.earned)}</span></div>
-        <ul class="dash-timeline">${work.list.map(a => `<li class="${a.done ? 'done' : ''}">
-          <span class="num dash-time">${esc(a.time || '—')}</span><span class="tick-s" aria-hidden="true"></span>
-          <span class="dash-who">${esc(a.client)}</span>
-          <span class="muted">${a.done ? (a.noteSent ? 'nota enviada' : 'nota a enviar') : ''}</span></li>`).join('')}</ul>
-      </a>` : ''}
+      ${await DB.agenda.cardsHTML()}
 
       ${await DB.todos.todayCardHTML()}
 
@@ -186,6 +180,7 @@
       </a>` : ''}
     `;
     DB.todos.bindToday(view, renderToday);
+    DB.agenda.bind(view, renderToday);
   }
 
   /* ---------- ECRÃS AINDA POR DESENVOLVER ---------- */
