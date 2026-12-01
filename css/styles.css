@@ -509,3 +509,4 @@ a.card.tap.whoop-mini { display: grid; gap: 10px; background: var(--pink-soft); 
 .whoop-mini .bar { height: 10px; }
 .whoop-mini b { color: var(--ink); font-size: 17px; }
 .whoop-tag { font-size: 13px; color: var(--brown); background: var(--pink-soft); border-radius: 10px; padding: 6px 10px; justify-self: start; }
+.recipe-photo { display: block; width: calc(100% + 36px); margin: -18px -18px 4px; aspect-ratio: 16 / 10; object-fit: cover; border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; background: var(--pink-soft); }
