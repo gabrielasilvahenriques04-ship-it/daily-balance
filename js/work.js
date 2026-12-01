@@ -19,7 +19,7 @@ DB.work = (function () {
   const COL = 'appointments';
   const money = v => (v == null || Number.isNaN(v) ? '' : Number.isInteger(v) ? String(v) : v.toFixed(2).replace('.', ','));
 
-  let mode = 'semana';   // dia | semana | pendentes | contas
+  let mode = 'semana';   // dia | semana | pendentes | contas | pacientes
   let month = DB.todayKey().slice(0, 7);   // mês aberto em Contas (AAAA-MM)
   let date = DB.todayKey();
   let view = null;
@@ -54,15 +54,16 @@ DB.work = (function () {
     view = el;
     const seg = [['dia', 'Dia'], ['semana', 'Semana'], ['pendentes', 'Pendentes'], ['contas', 'Contas']]
       .map(([k, l]) => `<button type="button" data-act="mode" data-mode="${k}" aria-pressed="${mode === k}">${l}</button>`).join('');
-    const body = mode === 'dia' ? await dayHTML() : mode === 'semana' ? await weekHTML() : mode === 'pendentes' ? await pendingHTML() : await financeHTML();
+    const body = mode === 'dia' ? await dayHTML() : mode === 'semana' ? await weekHTML() : mode === 'pendentes' ? await pendingHTML()
+      : mode === 'pacientes' ? await patientsHTML() : await financeHTML();
     view.innerHTML = `
       <header class="top row-between"><div><p class="weekday">Agenda de consultas</p><h1>Work</h1></div>
-        <button type="button" class="btn ghost" data-act="clients">Pacientes</button></header>
+        <button type="button" class="btn ghost" data-act="mode" data-mode="pacientes" aria-pressed="${mode === 'pacientes'}">Pacientes</button></header>
       <div class="seg seg4" role="group" aria-label="Vista">${seg}</div>
       ${DB.persistent ? '' : '<p class="demo-note">Pré-visualização: os dados não ficam guardados depois de fechar.</p>'}
       ${body}
-      ${mode === 'contas' ? '' : '<button type="button" class="btn full" data-act="new">+ Nova consulta</button>'}
-      ${mode === 'pendentes' || mode === 'contas' ? '' : '<p class="muted lib-hint">Toca numa consulta quando ela acontecer: fica rosa e conta o valor ganho. Os dados das consultas ficam só neste telemóvel.</p>'}`;
+      ${mode === 'contas' || mode === 'pacientes' ? '' : '<button type="button" class="btn full" data-act="new">+ Nova consulta</button>'}
+      ${mode === 'pendentes' || mode === 'contas' || mode === 'pacientes' ? '' : '<p class="muted lib-hint">Toca numa consulta quando ela acontecer: fica rosa e conta o valor ganho. Os dados das consultas ficam só neste telemóvel.</p>'}`;
     view.onclick = onClick;
   }
   const rerender = () => render(view);
@@ -218,6 +219,7 @@ DB.work = (function () {
     if (act === 'today') { date = DB.todayKey(); return rerender(); }
     if (act === 'open-day') { date = b.dataset.date; mode = 'dia'; return rerender(); }
     if (act === 'clients') return clientsSheet();
+    if (act === 'client-edit') return clientEdit(await store.get('clients', id));
     if (act === 'add-notes') return addNotes();
     if (act === 'm-prev' || act === 'm-next') { month = shiftMonth(month, act === 'm-next' ? 1 : -1); return rerender(); }
     if (act === 'fin-new') return finEdit(null, b.dataset.kind);
@@ -331,6 +333,7 @@ DB.work = (function () {
         have.add(k); added++;
         await store.save('clients', c);
       }
+      rerender();
       clientsSheet(`${added} paciente${added === 1 ? '' : 's'} acrescentado${added === 1 ? '' : 's'}.${bad.length ? ` ${bad.length} linha${bad.length === 1 ? '' : 's'} sem valor ficou de fora.` : ''}`);
     });
   }
@@ -350,7 +353,7 @@ DB.work = (function () {
     const $ = q => sh.el.querySelector(q);
     if (!c) { setTimeout(() => $('#cl-name').focus(), 250); $('#cl-back').addEventListener('click', () => clientsSheet()); }
     // eliminar só tira da lista; as consultas já marcadas mantêm-se
-    else $('#cl-del').addEventListener('click', async () => { await store.save('clients', { ...c, archived: true }); clientsSheet(); });
+    else $('#cl-del').addEventListener('click', async () => { await store.save('clients', { ...c, archived: true }); clientsSheet(); rerender(); });
     $('#cl-form').addEventListener('submit', async ev => {
       ev.preventDefault();
       const name = $('#cl-name').value.trim(), price = calc.parse($('#cl-price').value);
@@ -358,7 +361,7 @@ DB.work = (function () {
       if (!name) return err('Escreve o nome.');
       if (!(price >= 0)) return err('Indica o valor (ex.: 38,50).');
       await store.save('clients', { ...(c || {}), name, price });
-      clientsSheet();
+      clientsSheet(); rerender();
     });
   }
 
@@ -488,6 +491,69 @@ DB.work = (function () {
   // Orçamento: meta de poupança mensal e tipos de despesa que são custos fixos (alteráveis)
   const FIXED_DEFAULT = ['Casa', 'Telemóvel', 'Subscrições', 'Gym', 'Quotas OPP', 'Transportes'];
   const taxSettings = async () => ({ ...TAX_DEFAULT, savingsGoal: 0, savingsStart: 0, fixedCats: FIXED_DEFAULT, ...((await store.get('settings', 'finance')) || {}) });
+
+  /* ---------- Pacientes: previsão do mês ----------
+     Todos os pacientes da lista, o valor da consulta, quantas consultas têm
+     no mês (feitas e marcadas) e quanto se espera receber de cada um.
+     "Já pagou" (remarcadas) conta como consulta mas não volta a contar dinheiro. */
+  async function patientsHTML() {
+    const [y, m] = month.split('-').map(Number);
+    const label = new Date(y, m - 1, 1).toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
+    const clients = await allClients();
+    const appts = (await store.all(COL)).filter(a => !a.noteOnly && a.date && a.date.slice(0, 7) === month);
+    const rows = new Map();
+    clients.forEach(c => rows.set(c.id, { id: c.id, name: c.name, price: c.price || 0, done: 0, planned: 0, prepaid: 0, expected: 0, earned: 0 }));
+    const byName = new Map(clients.map(c => [norm(c.name), c.id]));
+    appts.forEach(a => {
+      let k = a.clientId && rows.has(a.clientId) ? a.clientId : byName.get(norm(a.client));
+      if (!k) { k = 'n:' + norm(a.client); if (!rows.has(k)) rows.set(k, { name: a.client, price: a.price || 0, done: 0, planned: 0, prepaid: 0, expected: 0, earned: 0 }); }
+      const r = rows.get(k);
+      if (a.done) r.done++; else r.planned++;
+      if (a.prepaid) r.prepaid++;
+      r.expected += a.price || 0;
+      if (a.done) r.earned += a.price || 0;
+    });
+    const all = [...rows.values()];
+    const withS = all.filter(r => r.done + r.planned > 0).sort((a, b) => b.expected - a.expected || a.name.localeCompare(b.name, 'pt'));
+    const none = all.filter(r => r.done + r.planned === 0).sort((a, b) => a.name.localeCompare(b.name, 'pt'));
+    const tx = await taxSettings();
+    const keep = 1 - tx.ssBase * tx.ssPct / 1e4 - tx.irsPct / 100;
+    const sum = f => withS.reduce((s, r) => s + f(r), 0);
+    const nS = sum(r => r.done + r.planned), nDone = sum(r => r.done), gross = sum(r => r.expected), earned = sum(r => r.earned);
+    const pl = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+    const counts = r => [r.done ? pl(r.done, 'feita', 'feitas') : '', r.planned ? pl(r.planned, 'marcada', 'marcadas') : '',
+      r.prepaid ? (r.prepaid === 1 ? '1 já paga' : `${r.prepaid} já pagas`) : ''].filter(Boolean).join(' · ');
+    const row = r => {
+      const n = r.done + r.planned;
+      const inner = `<span class="pt-main"><b>${esc(r.name)}</b>
+          <span class="muted">${eur(r.price)} por consulta${n ? ' · ' + counts(r) : ''}</span></span>
+        <span class="pt-amt">${n ? `<span class="pt-n">${pl(n, 'consulta', 'consultas')}</span><b class="num">${eur(r.expected)}</b>` : '<span class="muted">Sem consultas</span>'}</span>`;
+      return `<li>${r.id ? `<button type="button" class="pt-row" data-act="client-edit" data-id="${esc(r.id)}">${inner}</button>` : `<div class="pt-row static">${inner}</div>`}</li>`;
+    };
+    return `
+      <div class="daynav">
+        <button type="button" class="icon-btn" data-act="m-prev" aria-label="Mês anterior">‹</button>
+        <div class="daynav-label"><b class="fin-title">${esc(label.charAt(0).toUpperCase() + label.slice(1))}</b><span class="muted">Pacientes e previsão do mês</span></div>
+        <button type="button" class="icon-btn" data-act="m-next" aria-label="Mês seguinte">›</button>
+      </div>
+      <dl class="fin-kpis">
+        <div class="fin-kpi"><dt>Vais receber (bruto)</dt><dd class="num">${eur(gross)}</dd></div>
+        <div class="fin-kpi bal"><dt>Fica para ti (estimativa)</dt><dd class="num">${eur(gross * keep)}</dd></div>
+        <div class="fin-kpi"><dt>Consultas no mês</dt><dd class="num">${nS}</dd></div>
+        <div class="fin-kpi"><dt>Já realizado</dt><dd class="num">${eur(earned)}</dd></div>
+      </dl>
+      <p class="muted pt-note">Conta todas as consultas do mês na agenda: as feitas e as marcadas. "Fica para ti" desconta Segurança Social e IRS como em Contas.${nDone < nS ? ` Faltam ${pl(nS - nDone, 'consulta', 'consultas')} (${eur(gross - earned)}).` : ''}</p>
+      <section class="card fin-card" aria-label="Pacientes com consultas">
+        <div class="row-between"><h2>Com consultas (${withS.length})</h2><button type="button" class="link-btn" data-act="clients">Editar lista</button></div>
+        ${withS.length ? `<ul class="pt-list">${withS.map(row).join('')}</ul>` : '<p class="muted">Ainda não há consultas marcadas neste mês.</p>'}
+        ${withS.length ? `<div class="pt-total row-between"><b>Total</b><b class="num">${eur(gross)}</b></div>` : ''}
+      </section>
+      ${none.length ? `<section class="card fin-card" aria-label="Pacientes sem consultas">
+        <h2>Sem consultas este mês (${none.length})</h2>
+        <ul class="pt-list">${none.map(row).join('')}</ul>
+      </section>` : ''}
+      ${clients.length ? '' : '<button type="button" class="btn full" data-act="clients">+ Juntar pacientes</button>'}`;
+  }
 
   async function financeHTML() {
     const [y, m] = month.split('-').map(Number);

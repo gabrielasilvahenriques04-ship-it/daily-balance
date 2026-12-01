@@ -165,3 +165,8 @@
 ## Cores do plano Hoje/Amanhã (dez. 2026)
 - Azul: consultas de psicologia. Amarelo: refeições. Rosa: cuidar de mim e voos/viagens. Bordô: hábitos (e treino, palpite nosso).
 - Estudo, trabalho e outro ficam neutros. Novos tipos: "Hábito" e "Voo / viagem". A grelha "Hábitos da semana" passa a bordô.
+
+## Work › Pacientes: previsão do mês
+- O botão "Pacientes" no topo do Work abre uma vista mês a mês com todos os pacientes, o valor da consulta, quantas consultas têm (feitas e marcadas) e quanto se espera receber de cada um.
+- Conta todas as consultas do mês na agenda; "Já pagou" conta como consulta mas não volta a somar dinheiro. Pessoas com consultas que não estão na lista também aparecem.
+- "Fica para ti" usa os mesmos descontos (Segurança Social e IRS) definidos em Contas. "Editar lista" abre a lista de pacientes de antes.

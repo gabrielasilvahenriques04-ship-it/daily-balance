@@ -1112,3 +1112,18 @@ html.bg-branco .habits, html.bg-branco .fin-kpi.bal { color: #FFF8D5; }
 .plan-row.done { opacity: .75; }
 .hgrid-dot { border-color: #E8C3CF; }
 .hgrid-dot.on { background: var(--brown); border-color: var(--brown); }
+
+/* Work › Pacientes: previsão do mês */
+.top .btn.ghost[aria-pressed="true"] { background: var(--brown); color: var(--bg); border-color: var(--brown); }
+.pt-note { font-size: 13px; margin: 0; }
+.pt-list { list-style: none; margin: 0; padding: 0; }
+.pt-list li + li { border-top: 1px solid var(--line); }
+.pt-row { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; background: none; border: 0; padding: 10px 0; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.pt-row.static { cursor: default; }
+.pt-row:focus-visible { outline: 2px solid var(--brown); outline-offset: 2px; }
+.pt-main { display: grid; gap: 2px; min-width: 0; }
+.pt-main b { overflow-wrap: anywhere; }
+.pt-main .muted { font-size: 13px; }
+.pt-amt { display: grid; justify-items: end; gap: 2px; text-align: right; }
+.pt-n { font-size: 12px; color: var(--muted); }
+.pt-total { border-top: 2px solid var(--line); padding-top: 10px; margin-top: 2px; }
