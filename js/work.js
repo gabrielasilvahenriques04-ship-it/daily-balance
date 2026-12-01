@@ -185,7 +185,14 @@ DB.work = (function () {
     const when = a => `${ui.shortDate(a.date)}${a.time ? ' · ' + a.time : ''}`;
     const appts = all.filter(a => !a.noteOnly);
     const toConfirm = sort(appts.filter(a => !a.confirmed && !a.done && a.date >= today && a.date <= DB.shiftKey(today, 13)));
-    const toPay = sort(appts.filter(a => !a.paid && (a.done || a.confirmed)));
+    const clientsP = await allClients();
+    const clinic = a => !isOwn(clientOf(a, clientsP));
+    // as da clínica não entram aqui: são pagas todas juntas no fim do mês (ver Pacientes)
+    const toPay = sort(appts.filter(a => !a.paid && (a.done || a.confirmed) && !clinic(a)));
+    const keepMonth = month; month = today.slice(0, 7);
+    const pr = await patientRows(); month = keepMonth;
+    const tx = await taxSettings();
+    const clinicDue = pr.plan.clinicPaid ? 0 : pr.rows.filter(r => r.split > 0 && r.n > 0).reduce((s, r) => s + r.her, 0) * (1 - tx.irsPct / 100);
     // inclui as notas acrescentadas à mão (consultas que não estão na agenda)
     const notes = sort(all.filter(a => a.noteOnly ? !a.noteSent : needsNote(a)));
     const owed = toPay.reduce((s, a) => s + (a.price || 0), 0);
@@ -207,7 +214,8 @@ DB.work = (function () {
     return `
       <p class="muted lib-hint">Toca no círculo quando estiver tratado: a pessoa sai desta lista.</p>
       ${block('Confirmar horário', `${toConfirm.length}`, toConfirm, 'confirmed', 'Ninguém por confirmar nas próximas 2 semanas.', 'pend-blue')}
-      ${block('Por pagar', eur(owed), toPay, 'paid', 'Tudo pago.', 'pend-pink')}
+      ${block('Por pagar', eur(owed), toPay, 'paid', 'Tudo pago.', 'pend-pink').replace('</section>', clinicDue > 0
+        ? `<button type="button" class="add-btn" data-act="mode" data-mode="pacientes">Clínica: ${eur(clinicDue)} a receber no fim do mês ›</button></section>` : '</section>')}
       ${block('Faturas-recibo por passar', `${toInvoice.length}`, toInvoice, 'invoiced', 'Não tens faturas-recibo por passar.', 'pend-inv')}
       ${block('Notas de consulta a enviar', `${notes.length}`, notes, 'noteSent', 'Não tens notas por enviar.', '').replace('</section>',
         '<button type="button" class="add-btn" data-act="add-notes">+ Acrescentar nomes</button><p class="muted small-note">Para consultas que não estão na agenda (por exemplo, de antes de usares a app).</p></section>')}`;
@@ -226,6 +234,7 @@ DB.work = (function () {
     if (act === 'client-edit') return clientEdit(await store.get('clients', id));
     if (act === 'pt-n' || act === 'pt-paid' || act === 'pt-book') { await patientAction(act, b.dataset.k, Number(b.dataset.d || 0)); return rerender(); }
     if (act === 'pt-paste') return pastePlan();
+    if (act === 'clinic-paid') { await clinicToggle(); return rerender(); }
     if (act === 'pt-inv') return invoiceForMonth(b.dataset.k);
     if (act === 'inv') return invoiceForAppt(id);
     if (act === 'add-notes') return addNotes();
@@ -544,18 +553,20 @@ DB.work = (function () {
       r.total = r2(totalOf(r.her, r.split));
       r.colega = r2(r.total - r.her);
       const toPay = r.appts.filter(a => !a.prepaid);
-      r.paid = p.paid != null ? p.paid : (toPay.length > 0 && toPay.every(a => a.paid));
+      // pacientes da clínica (partilhados): a clínica paga tudo junto no fim do mês, com retenção na fonte
+      r.paid = r.split > 0 ? !!plan.clinicPaid : p.paid != null ? p.paid : (toPay.length > 0 && toPay.every(a => a.paid));
       r.book = p.book || '';
       const toInv = r.appts.filter(a => !a.prepaid && (a.price || 0) > 0);
       r.inv = !!p.inv || (toInv.length > 0 && toInv.every(a => a.invoiced));
     });
-    return { rows: [...rows.values()], clients };
+    return { rows: [...rows.values()], clients, plan };
   }
 
   async function patientsHTML() {
     const [y, m] = month.split('-').map(Number);
     const label = new Date(y, m - 1, 1).toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
-    const { rows, clients } = await patientRows();
+    const { rows, clients, plan } = await patientRows();
+    const clinicPaid = !!plan.clinicPaid;
     const byName = (a, b) => a.name.localeCompare(b.name, 'pt');
     const withS = rows.filter(r => r.n > 0);
     const none = rows.filter(r => r.n === 0).sort(byName);
@@ -587,7 +598,7 @@ DB.work = (function () {
             <span class="num">${pl(r.n, 'consulta', 'consultas')}</span>
             <button type="button" data-act="pt-n" data-k="${esc(r.k)}" data-d="1" aria-label="Mais uma consulta">+</button>
           </span>
-          ${r.n ? `<button type="button" class="chip pt-paid" data-act="pt-paid" data-k="${esc(r.k)}" aria-pressed="${r.paid}">${r.paid ? '✓ Pago' : 'Por pagar'}</button>` : ''}
+          ${r.n && !(r.split > 0) ? `<button type="button" class="chip pt-paid" data-act="pt-paid" data-k="${esc(r.k)}" aria-pressed="${r.paid}">${r.paid ? '✓ Pago' : 'Por pagar'}</button>` : ''}
           <button type="button" class="chip pt-book${r.book ? '' : ' empty'}" data-act="pt-book" data-k="${esc(r.k)}">${esc(r.book || 'Marcado?')}</button>
           ${r.n && !(r.split > 0) ? `<button type="button" class="chip pt-inv" data-act="pt-inv" data-k="${esc(r.k)}" aria-pressed="${r.inv}">${r.inv ? '✓ Fatura' : 'Fatura-recibo'}</button>` : ''}
         </div>
@@ -605,10 +616,30 @@ DB.work = (function () {
     const group = (title, list, isShared) => {
       if (!list.length) return '';
       const h = sum(list, r => r.her), pd = sum(list, r => (r.paid ? r.her : 0));
+      if (isShared) {
+        const ret = h * tx.irsPct / 100, ss = h * tx.ssBase / 100 * tx.ssPct / 100, got = h - ret;
+        const payDay = new Date(y, m, 0).toLocaleDateString('pt-PT', { day: 'numeric', month: 'long' });
+        return `<section class="card fin-card" aria-label="${esc(title)}">
+        <h2>${esc(title)} (${list.length})</h2>
+        <p class="muted pt-note">Pagas todas juntas no fim do mês, já com retenção na fonte de ${n1(tx.irsPct)}%.</p>
+        <div class="clinic-box${clinicPaid ? ' done' : ''}">
+          <p class="clinic-when">${clinicPaid ? 'Recebido' : 'A receber no fim do mês'} · <b>${esc(payDay)}</b></p>
+          <dl>
+            <div><dt>A tua parte (${pl(sum(list, r => r.n), 'consulta', 'consultas')})</dt><dd class="num">${eur(h)}</dd></div>
+            <div><dt>Retenção na fonte (${n1(tx.irsPct)}%)</dt><dd class="num">− ${eur(ret)}</dd></div>
+            <div class="tot"><dt>${clinicPaid ? 'Recebeste' : 'Vais receber'}</dt><dd class="num">${eur(got)}</dd></div>
+            <div class="ss"><dt>Guarda para a Segurança Social</dt><dd class="num">${eur(ss)}</dd></div>
+          </dl>
+          <button type="button" class="btn ${clinicPaid ? 'ghost' : ''} full" data-act="clinic-paid" aria-pressed="${clinicPaid}">${clinicPaid ? '✓ Recebido (tocar para desfazer)' : 'Marcar como recebido'}</button>
+        </div>
+        <ul class="pt-list">${list.map(row).join('')}</ul>
+        <p class="pt-split muted">Clientes pagam ${eur(sum(list, r => r.total))} · parte da colega ${eur(sum(list, r => r.colega))}</p>
+      </section>`;
+      }
       return `<section class="card fin-card" aria-label="${esc(title)}">
         <h2>${esc(title)} (${list.length})</h2>
+        <p class="muted pt-note">Pagam por consulta. Passas tu a fatura-recibo e tratas do IRS e da Segurança Social.</p>
         <ul class="pt-list">${list.map(row).join('')}</ul>
-        ${isShared ? `<p class="pt-split muted">Clientes pagam ${eur(sum(list, r => r.total))} · parte da colega ${eur(sum(list, r => r.colega))}</p>` : ''}
         <p class="pt-split muted">${pl(sum(list, r => r.n), 'consulta', 'consultas')} · a tua parte:</p>
         ${totals(h, pd)}
       </section>`;
@@ -635,8 +666,8 @@ DB.work = (function () {
         <button type="button" class="btn ghost" data-act="clients">Editar lista</button>
       </div>
       ${withS.length ? '' : '<p class="muted">Ainda não há consultas neste mês. Usa + num paciente, marca consultas na agenda ou cola a tabela do Excel.</p>'}
-      ${group('Partilhadas com a colega', shared, true)}
-      ${group(shared.length ? 'Só tuas' : 'Com consultas', solo, false)}
+      ${group('Pacientes da clínica', shared, true)}
+      ${group(shared.length ? 'Os teus pacientes' : 'Com consultas', solo, false)}
       ${none.length ? `<section class="card fin-card" aria-label="Sem consultas este mês">
         <h2>Sem consultas este mês (${none.length})</h2>
         <ul class="pt-list">${none.map(row).join('')}</ul>
@@ -733,6 +764,16 @@ DB.work = (function () {
     const plan = await getPlan(month);
     plan.rows[k] = { ...(plan.rows[k] || {}), ...patch };
     await store.save('settings', plan);
+  }
+
+  /* Pagamento da clínica: um só "Recebido" por mês; marca também as consultas partilhadas como pagas */
+  async function clinicToggle() {
+    const { rows, plan } = await patientRows();
+    const v = !plan.clinicPaid;
+    for (const r of rows) if (r.split > 0) for (const a of r.appts) if (!a.prepaid && !!a.paid !== v) await store.save(COL, { ...a, paid: v });
+    const fresh = await getPlan(month);
+    fresh.clinicPaid = v;
+    await store.save('settings', fresh);
   }
 
   async function patientAction(act, k, d) {
