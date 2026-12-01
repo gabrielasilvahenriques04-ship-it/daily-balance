@@ -55,7 +55,7 @@ DB.habits = (function () {
     const waterMl = water.reduce((s, w) => s + w.ml, 0);
     const rd = readingDay(reading, books);
     // A leitura conta se houver livros na lista (ou se houve leitura nesse dia, mesmo de um livro já eliminado)
-    const hasBooks = books.some(b => !b.archived) || rd.any;
+    const hasBooks = books.some(DB.books.isActive) || rd.any;
     const items = [
       { key: 'protein', label: 'Proteína', done: t.protein >= settings.nutrition.protein, counts: true },
       { key: 'water', label: 'Água', done: waterMl >= settings.waterMl, counts: true },
@@ -73,7 +73,7 @@ DB.habits = (function () {
     ];
     const counted = items.filter(i => i.counts);
     return { items, done: counted.filter(i => i.done).length, total: counted.length,
-      t, settings, workouts, waterMl, steps, whoop: whoopOn ? wd : null, reading: rd, books: books.filter(b => !b.archived) };
+      t, settings, workouts, waterMl, steps, whoop: whoopOn ? wd : null, reading: rd, books: books.filter(DB.books.isActive) };
   }
 
   /* ---------- Render principal ---------- */
@@ -424,7 +424,7 @@ DB.habits = (function () {
   async function readingHTML() {
     const [books, entries, all] = await Promise.all([store.all('books'), store.byDate('reading', date), store.all('reading')]);
     const rd = readingDay(entries, books);
-    const sortedBooks = books.filter(b => !b.archived).sort((a, b) => a.title.localeCompare(b.title, 'pt'));
+    const sortedBooks = books.filter(DB.books.isActive).sort((a, b) => a.title.localeCompare(b.title, 'pt'));
 
     // Consistência: dias com leitura e dias com objetivo cumprido
     const byDate = {};
@@ -466,55 +466,19 @@ DB.habits = (function () {
         <p class="muted axis-note"><i class="lg s2"></i> objetivo cumprido <i class="lg s1"></i> leu, sem atingir o objetivo</p>
       </section>
       <section class="card">
-        <div class="row-between"><h2>Livros</h2><button type="button" class="link-btn" data-act="book-new">+ Livro</button></div>
+        <div class="row-between"><h2>A ler agora</h2><button type="button" class="link-btn" data-act="book-new">+ Livro</button></div>
         ${sortedBooks.length ? `<ul class="lib-list plain">${sortedBooks.map(b => `<li class="lib-item no-star">
           <button type="button" class="lib-main" data-act="book-edit" data-id="${esc(b.id)}"><b>${esc(b.title)}</b>
           <span class="muted">${b.author ? esc(b.author) + ' · ' : ''}objetivo ${n0(b.goal.amount)} ${esc(b.goal.unit)} por dia</span></button></li>`).join('')}</ul>`
-          : '<p class="muted">Ainda não tens livros. Adiciona o primeiro para começares a registar.</p>'}
+          : '<p class="muted">Sem livros a ler agora. Adiciona um para começares a registar.</p>'}
+        <a class="card-link" href="#livros">Abrir o cantinho dos livros</a>
       </section>`;
   }
 
-  function bookForm(b, onSaved) {
-    const sh = ui.sheet(`
-      <h2 class="sheet-title">${b ? 'Editar livro' : 'Novo livro'}</h2>
-      <form id="b-form" novalidate>
-        <label class="lbl"><span>Título</span><input class="field" id="b-title" autocomplete="off" value="${b ? esc(b.title) : ''}"></label>
-        <label class="lbl"><span>Autor <span class="muted">(opcional)</span></span><input class="field" id="b-author" autocomplete="off" value="${b && b.author ? esc(b.author) : ''}"></label>
-        <div class="grid2">
-          <label class="lbl"><span>Objetivo diário</span><input class="field" id="b-goal" inputmode="numeric" value="${b ? inputVal(b.goal.amount) : ''}"></label>
-          <label class="lbl"><span>Unidade</span><select class="field" id="b-unit">
-            <option value="páginas" ${!b || b.goal.unit === 'páginas' ? 'selected' : ''}>páginas</option>
-            <option value="minutos" ${b && b.goal.unit === 'minutos' ? 'selected' : ''}>minutos</option></select></label>
-        </div>
-        <p class="error" id="b-err" hidden></p>
-        <div class="sheet-actions">
-          ${b ? '<button type="button" class="btn danger-ghost" id="b-del">Eliminar</button>' : '<button type="button" class="btn ghost" data-close>Cancelar</button>'}
-          <button type="submit" class="btn">Guardar</button>
-        </div>
-      </form>`);
-    const $ = s => sh.el.querySelector(s);
-    if (!b) setTimeout(() => $('#b-title').focus(), 250);
-    if (b) $('#b-del').addEventListener('click', async () => {
-      if (await ui.confirm('Eliminar livro?', `“${b.title}” sai da lista. As leituras já registadas ficam no histórico.`)) {
-        await store.save('books', { ...b, archived: true }); rerender();
-      }
-    });
-    $('#b-form').addEventListener('submit', async ev => {
-      ev.preventDefault();
-      const fail = m => { $('#b-err').textContent = m; $('#b-err').hidden = false; };
-      const title = $('#b-title').value.trim(), goal = calc.parse($('#b-goal').value);
-      if (!title) return fail('Indica o título do livro.');
-      if (!(goal > 0)) return fail('Indica o objetivo diário (maior que zero).');
-      const saved = await store.save('books', { ...(b || {}), title, author: $('#b-author').value.trim(), goal: { amount: goal, unit: $('#b-unit').value } });
-      if (onSaved) onSaved(saved); else { sh.close(); rerender(); }
-    });
-    return sh;
-  }
-
   async function readForm(entry) {
-    const books = (await store.all('books')).filter(b => !b.archived || (entry && b.id === entry.bookId))
+    const books = (await store.all('books')).filter(b => DB.books.isActive(b) || (entry && b.id === entry.bookId))
       .sort((a, b) => a.title.localeCompare(b.title, 'pt'));
-    if (!books.length) return bookForm(null, () => readForm(null));
+    if (!books.length) return DB.books.searchSheet('', () => readForm(null));
     const recent = (await store.all('reading')).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0];
     const sel = entry ? entry.bookId : recent && books.find(b => b.id === recent.bookId) ? recent.bookId : books[0].id;
     const sh = ui.sheet(`
@@ -573,8 +537,8 @@ DB.habits = (function () {
       case 'water-goal': return waterGoal();
       case 'read-add': return readForm(null);
       case 'read-edit': { const r = await store.get('reading', id); if (r) readForm(r); return; }
-      case 'book-new': return bookForm(null);
-      case 'book-edit': { const b = await store.get('books', id); if (b) bookForm(b); return; }
+      case 'book-new': return DB.books.searchSheet('', rerender);
+      case 'book-edit': return DB.books.detail(id, rerender);
       case 'ch-new': return DB.challenges.newForm(rerender);
       case 'ch-open': return DB.challenges.details(id, rerender);
     }

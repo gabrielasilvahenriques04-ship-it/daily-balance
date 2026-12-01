@@ -147,3 +147,12 @@
 - "Sobra do mês" = ganhos líquidos estimados − despesas − poupança.
 - Dicas calculadas com os gastos dela (categorias acima da média, maior gasto variável, Uber Eats, subscrições, compras), até 4.
 - Poupança que já tinha: valor inicial (settings/finance.savingsStart), somado ao total poupado.
+
+## Cantinho dos livros (dez. 2026)
+- Ecrã #livros (sem separador; cartão "Leitura" no Hoje e ligação na Leitura dos Hábitos).
+- Escreve-se o nome do livro: procura na Google Books e na Open Library ao mesmo tempo (sem chave). Só o texto da pesquisa sai do telemóvel.
+- A capa é reduzida e guardada no telemóvel quando o servidor o permite; senão fica o endereço. Pode-se tirar foto à capa.
+- Livros com estado: A ler, Quero ler, Já li. Total de páginas vem da pesquisa (alterável).
+- Páginas lidas = startPage + soma dos registos de leitura desse livro (os mesmos registos do objetivo diário). Faltam = total − lidas.
+- Registar: "Li hoje X páginas" ou "Estou na página X". Ao chegar ao fim, o livro vai para a Estante.
+- Coleção "books" ganhou totalPages, startPage, cover, status e finishedOn (sem mudar a versão da base de dados). SW db-v1.15.0.
