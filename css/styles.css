@@ -593,3 +593,6 @@ a.card.tap.work-mini { display: grid; gap: 6px; background: var(--baby-pink); bo
 .appt-foot { padding-left: 62px; } .appt-task { white-space: nowrap; }
 .ap-picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -4px; }
 .ap-picks .chip { border: 1px solid var(--pink-line); background: var(--baby-pink); color: var(--brown); font-weight: 700; font-size: 14px; border-radius: 99px; min-height: 40px; padding: 0 14px; cursor: pointer; }
+/* Work: remarcação já paga */
+.prepaid { font-size: 13px; font-weight: 700; color: var(--brown); background: var(--pink-soft); border-radius: 99px; padding: 3px 10px; white-space: nowrap; }
+.lbl.off .field { opacity: .45; }
