@@ -847,3 +847,10 @@ a.card.tap.work-mini { display: grid; gap: 6px; background: var(--baby-pink); bo
 #pl-prev { width: 100%; }
 .plan-photo-btn { cursor: pointer; }
 .plan-kinds .chip[aria-pressed="true"] { background: var(--brown); color: var(--bg); border-color: var(--brown); }
+.plan-recipe { display: grid; gap: 6px; }
+.plan-recipe[hidden] { display: none; }
+.plan-rlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.plan-rpick { width: 100%; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 10px; align-items: center; background: #fff; border: 1px solid var(--pink-line); border-radius: 14px; padding: 6px; text-align: left; font: inherit; font-weight: 600; font-size: 14px; color: var(--ink); cursor: pointer; }
+.plan-rpick img, .plan-rnoimg { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; background: var(--pink-soft); display: block; }
+.plan-rchosen:empty { display: none; }
+.plan-rchosen .link-btn { font-size: 14px; padding: 0; }

@@ -5,7 +5,9 @@
    com hora e um visto. As consultas desse dia aparecem também
    (só para ver; mudam-se no Work).
 
-   As fotos são reduzidas no telemóvel (máx. 720 px, JPEG) e
+   Numa refeição pode escolher-se uma receita do ebook: a foto é a
+   da receita (que já está no telemóvel; nunca vai para o repositório).
+   As fotos tiradas são reduzidas no telemóvel (máx. 720 px, JPEG) e
    ficam só neste telemóvel (coleção "agenda"), como o resto.
    ========================================================= */
 window.DB = window.DB || {};
@@ -43,8 +45,16 @@ DB.agenda = (function () {
     });
   }
 
+  const okPhoto = p => typeof p === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(p);
+  async function recipesWithPhoto() {
+    const all = await store.all('recipes');
+    return new Map(all.filter(r => okPhoto(r.photo)).map(r => [r.id, r]));
+  }
+
   async function dayItems(date) {
-    const [items, appts] = await Promise.all([store.byDate(COL, date), store.byDate('appointments', date)]);
+    const [items0, appts, recipes] = await Promise.all([store.byDate(COL, date), store.byDate('appointments', date), recipesWithPhoto()]);
+    // refeição ligada a uma receita do ebook: usa a foto da receita (guardada só no telemóvel)
+    const items = items0.map(i => (!i.photo && i.recipeId && recipes.has(i.recipeId) ? { ...i, photo: recipes.get(i.recipeId).photo } : i));
     const consult = appts.filter(a => !a.noteOnly).map(a => ({ appt: true, id: a.id, time: a.time, title: `Consulta · ${a.client}`, done: a.done, kind: 'trabalho' }));
     return [...items, ...consult].sort(byTime);
   }
@@ -83,14 +93,24 @@ DB.agenda = (function () {
     return (await cardHTML(t, 'Hoje', sun)) + (await cardHTML(DB.shiftKey(t, 1), 'Amanhã', moon));
   }
 
-  function edit(it, date, rerender) {
-    let photo = it ? it.photo || null : null;
+  async function edit(it, date, rerender) {
+    const recipes = [...(await store.all('recipes'))].sort((a, b) => a.name.localeCompare(b.name, 'pt'));
+    const rmap = new Map(recipes.map(r => [r.id, r]));
+    let recipeId = it ? it.recipeId || null : null;
+    let photo = it ? it.photo || null : null;   // foto própria (tirada ou escolhida)
+    const shownPhoto = () => photo || (recipeId && rmap.has(recipeId) && okPhoto(rmap.get(recipeId).photo) ? rmap.get(recipeId).photo : null);
     let k = it ? it.kind : 'refeicao';
     const sh = ui.sheet(`
       <h2 class="sheet-title">${it ? 'Editar' : 'Acrescentar ao plano'}</h2>
       <form id="pl-form" novalidate>
         <div class="chips plan-kinds" role="group" aria-label="Tipo">${KINDS.map(x =>
           `<button type="button" class="chip" data-k="${x.key}" aria-pressed="${x.key === k}">${esc(x.label)}</button>`).join('')}</div>
+        ${recipes.length ? `<div class="plan-recipe" id="pl-recipe-box">
+          <label class="lbl"><span>Receita do ebook</span>
+            <input class="field" id="pl-rsearch" type="search" autocomplete="off" placeholder="Procurar receita (ex.: panquecas)"></label>
+          <ul class="plan-rlist" id="pl-rlist"></ul>
+          <p class="muted plan-rchosen" id="pl-rchosen"></p>
+        </div>` : ''}
         <label class="lbl"><span>O quê</span><input class="field" id="pl-title" autocomplete="off" placeholder="ex.: Pequeno-almoço" value="${it ? esc(it.title) : ''}"></label>
         <div class="grid2 tight">
           <label class="lbl"><span>Hora</span><input class="field" type="time" id="pl-time" value="${it ? esc(it.time || '') : ''}"></label>
@@ -98,9 +118,9 @@ DB.agenda = (function () {
         </div>
         <label class="lbl"><span>Dia</span><input class="field" type="date" id="pl-date" value="${esc(it ? it.date : date)}"></label>
         <div class="plan-photo-edit">
-          <div id="pl-prev">${photo ? `<img src="${photo}" alt="Foto">` : ''}</div>
-          <label class="btn ghost plan-photo-btn"><input type="file" accept="image/*" id="pl-file" hidden><span id="pl-file-lbl">${photo ? 'Trocar foto' : 'Tirar ou escolher foto'}</span></label>
-          <button type="button" class="link-btn" id="pl-nophoto" ${photo ? '' : 'hidden'}>Tirar a foto</button>
+          <div id="pl-prev"></div>
+          <label class="btn ghost plan-photo-btn"><input type="file" accept="image/*" id="pl-file" hidden><span id="pl-file-lbl">Tirar ou escolher foto</span></label>
+          <button type="button" class="link-btn" id="pl-nophoto" hidden>Tirar a foto</button>
         </div>
         <p class="error" id="pl-err" hidden></p>
         <div class="sheet-actions">
@@ -115,12 +135,38 @@ DB.agenda = (function () {
       k = b.dataset.k;
       sh.el.querySelectorAll('.plan-kinds [data-k]').forEach(x => x.setAttribute('aria-pressed', x === b));
       $('#pl-title').placeholder = placeholder[k];
+      if ($('#pl-recipe-box')) $('#pl-recipe-box').hidden = k !== 'refeicao';
     });
     const showPhoto = () => {
-      $('#pl-prev').innerHTML = photo ? `<img src="${photo}" alt="Foto">` : '';
+      const p = shownPhoto();
+      $('#pl-prev').innerHTML = p ? `<img src="${p}" alt="Foto">` : '';
       $('#pl-file-lbl').textContent = photo ? 'Trocar foto' : 'Tirar ou escolher foto';
       $('#pl-nophoto').hidden = !photo;
+      if ($('#pl-rchosen')) $('#pl-rchosen').innerHTML = recipeId && rmap.has(recipeId)
+        ? `Escolhida: <b>${esc(rmap.get(recipeId).name)}</b> · <button type="button" class="link-btn" id="pl-rclear">tirar</button>` : '';
     };
+    const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const showRecipes = () => {
+      const q = norm($('#pl-rsearch').value.trim());
+      const hits = q ? recipes.filter(r => norm(r.name).includes(q)).slice(0, 6) : [];
+      $('#pl-rlist').innerHTML = hits.map(r => `<li><button type="button" class="plan-rpick" data-rid="${esc(r.id)}">
+        ${okPhoto(r.photo) ? `<img src="${r.photo}" alt="">` : '<span class="plan-rnoimg"></span>'}<span>${esc(r.name)}</span></button></li>`).join('')
+        || (q ? '<li class="muted">Nenhuma receita com esse nome.</li>' : '');
+    };
+    if ($('#pl-recipe-box')) {
+      $('#pl-recipe-box').hidden = k !== 'refeicao';
+      $('#pl-rsearch').addEventListener('input', showRecipes);
+      $('#pl-recipe-box').addEventListener('click', e => {
+        if (e.target.closest('#pl-rclear')) { recipeId = null; return showPhoto(); }
+        const b = e.target.closest('[data-rid]'); if (!b) return;
+        recipeId = b.dataset.rid;
+        const r = rmap.get(recipeId);
+        $('#pl-title').value = r.name;
+        photo = null;   // a foto passa a ser a do ebook
+        $('#pl-rsearch').value = ''; showRecipes(); showPhoto();
+      });
+    }
+    showPhoto();
     $('#pl-file').addEventListener('change', async e => {
       const f = e.target.files && e.target.files[0]; if (!f) return;
       $('#pl-file-lbl').textContent = 'A preparar…';
@@ -133,7 +179,8 @@ DB.agenda = (function () {
       ev.preventDefault();
       const title = $('#pl-title').value.trim() || kind(k).label, d = $('#pl-date').value;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { $('#pl-err').textContent = 'Escolhe o dia.'; $('#pl-err').hidden = false; return; }
-      await store.save(COL, { ...(it || { done: false }), date: d, title, kind: k, time: $('#pl-time').value, endTime: $('#pl-end').value, photo });
+      await store.save(COL, { ...(it || { done: false }), date: d, title, kind: k, time: $('#pl-time').value, endTime: $('#pl-end').value, photo,
+        recipeId: k === 'refeicao' ? recipeId : null });
       sh.close(); rerender();
     });
   }
