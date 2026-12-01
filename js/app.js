@@ -11,6 +11,7 @@
     hoje: { title: 'Hoje', render: renderToday },
     tarefas: { title: 'Tarefas', render: () => DB.todos.render(view) },
     diario: { title: 'Diário', render: () => DB.journal.render(view) },
+    livros: { title: 'Livros', render: () => DB.books.render(view) },
     alimentacao: { title: 'Alimentação', render: () => DB.food.render(view) },
     treino: { title: 'Treino', render: () => DB.training.render(view) },
     habitos: { title: 'Hábitos', render: () => DB.habits.render(view) },
@@ -87,10 +88,6 @@
     const weekDone = week.reduce((s, x) => s + x.done, 0), weekTotal = week.reduce((s, x) => s + x.total, 0);
     const wdLetter = k => DB.keyToDate(k).toLocaleDateString('pt-PT', { weekday: 'short' }).slice(0, 3).replace('.', '');
 
-    // Leitura: o livro lido mais recentemente hoje
-    const rb = st.reading.byBook.sort((a, b) =>
-      (a.entries[a.entries.length - 1].createdAt < b.entries[b.entries.length - 1].createdAt ? 1 : -1))[0];
-
     const tasksDone = todos.filter(x => x.doneDate === today).length;
     const tasksDue = todos.filter(x => !x.doneAt && x.due && x.due <= today).length;
     const pctDay = st.total ? Math.round(st.done / st.total * 100) : 0;
@@ -135,6 +132,8 @@
 
       ${await DB.journal.todayCardHTML()}
 
+      ${await DB.books.todayCardHTML()}
+
       <div class="dash-grid">
         <a class="card dash-tile dash-water tone-blue tap" href="#habitos" data-open="agua" aria-label="Água">
           <div class="dash-tile-head">${ico('drop', 'tone-blue')}<h2>Água</h2></div>
@@ -146,10 +145,6 @@
           center: n0(ui.pct(st.steps, stepsGoal) * 100) + '%', line: `<b>${n0(st.steps)}</b> / ${n0(stepsGoal)}` })}
         ${tile({ icon: 'leaf', tone: 'beet', title: 'Proteína', value: t.protein, max: goals.protein, href: '#alimentacao',
           center: n0(ui.pct(t.protein, goals.protein) * 100) + '%', line: `<b>${n0(t.protein)}</b> / ${n0(goals.protein)} g` })}
-        ${tile({ icon: 'book', tone: 'pink', title: 'Leitura', value: rb ? rb.amount : 0, max: rb ? rb.book.goal.amount : 1, href: '#habitos', open: 'leitura',
-          center: rb ? n0(ui.pct(rb.amount, rb.book.goal.amount) * 100) + '%' : '–',
-          line: rb ? `<b>${n0(rb.amount)}</b> / ${n0(rb.book.goal.amount)} ${esc(rb.book.goal.unit)}` : (st.books.length ? 'Sem leitura hoje' : 'Sem livro'),
-          extra: rb ? `<p class="dash-book">${esc(rb.book.title)}</p>` : '' })}
         ${wh ? tile({ icon: 'moon', tone: 'blue', title: 'Sono', value: (wh.sleepMin || 0) / 60, max: sleepGoal, href: '#habitos', open: 'passos',
           center: n0(ui.pct((wh.sleepMin || 0) / 60, sleepGoal) * 100) + '%',
           line: `<b>${DB.whoop.hm(wh.sleepMin || 0)}</b> / ${n1(sleepGoal)} h`,
