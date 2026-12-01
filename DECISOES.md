@@ -120,3 +120,7 @@
 - Contas: quatro totais (ganhos, despesas, saldo, por receber), despesas por tipo (gráfico circular),
   últimos 6 meses (ganhos vs despesas, média e comparação com o mês anterior), ganhos por paciente e movimentos do mês.
 - Mesma paleta; cartões mais claros com sombra leve e títulos em letra serifada (Fraunces). Escolha nossa, a confirmar.
+- Tipos de despesa (escolhidos pela utilizadora): Comida, Casa, Telemóvel, Subscrições, Gym, Roupa, Voos, Hotéis, Cursos,
+  Jantares, Multa ClassPass, Unhas, Compras girlie, Dia a dia, Transportes, Uber Eats.
+- Tipos de ganho: Salário, Prendas, Reembolsos (à mão) e "Pagamentos de pacientes individuais" (automático, das consultas realizadas).
+- Registos antigos com outros tipos mantêm o seu tipo.

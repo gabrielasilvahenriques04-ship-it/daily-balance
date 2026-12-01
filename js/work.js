@@ -463,7 +463,11 @@ DB.work = (function () {
      Ganhos das consultas: consultas realizadas no mês, agrupadas por paciente.
      Outros ganhos e despesas: registos à mão (coleção "finance"). */
   const shiftMonth = (m, n) => { const [y, mo] = m.split('-').map(Number); const d = new Date(y, mo - 1 + n, 1); return DB.todayKey(d).slice(0, 7); };
-  const CATS = ['Consultório / renda', 'Supervisão', 'Formação', 'Material', 'Transportes', 'Impostos e Segurança Social', 'Casa', 'Alimentação', 'Saúde', 'Lazer', 'Outros'];
+  // Tipos escolhidos pela utilizadora (dez. 2026). Registos antigos com outros tipos mantêm o seu.
+  const CATS = ['Comida', 'Casa', 'Telemóvel', 'Subscrições', 'Gym', 'Roupa', 'Voos', 'Hotéis', 'Cursos', 'Jantares',
+    'Multa ClassPass', 'Unhas', 'Compras girlie', 'Dia a dia', 'Transportes', 'Uber Eats'];
+  const INCOME_CATS = ['Salário', 'Prendas', 'Reembolsos'];
+  const PATIENTS = 'Pagamentos de pacientes individuais';
 
   async function financeHTML() {
     const [y, m] = month.split('-').map(Number);
@@ -487,6 +491,10 @@ DB.work = (function () {
     const gIn = sum(groups) + sum(income), gOut = sum(expenses), bal = gIn - gOut;
     const owed = appts.filter(a => !a.paid).reduce((s, a) => s + (a.price || 0), 0);
 
+    // Ganhos por tipo: pagamentos de pacientes (automático, das consultas) + tipos escolhidos à mão
+    const inMap = new Map([[PATIENTS, sum(groups)]]);
+    income.forEach(f => inMap.set(f.cat || 'Outros ganhos', (inMap.get(f.cat || 'Outros ganhos') || 0) + f.amount));
+    const inCats = [...inMap.entries()].map(([name, v]) => ({ name, v })).filter(c => c.v > 0).sort((a, b) => b.v - a.v);
     // Despesas por tipo: os 5 maiores + "Outros"
     const PAL = ['#68002C', '#E098AC', '#7FB0CC', '#8AA563', '#E8C468', '#B9A08F'];
     const byCat = new Map();
@@ -560,8 +568,15 @@ DB.work = (function () {
         </dl>
       </section>
 
+      <section class="card fin-card" aria-label="Ganhos por tipo">
+        <h2>Ganhos por tipo</h2>
+        ${inCats.length ? `<div>${inCats.map(c => `<div class="pat-row"><span><b>${esc(c.name)}</b></span>
+            <span class="num"><b>${eur(c.v)}</b> <span class="muted">${n0(c.v / gIn * 100)}%</span></span>${bar(c.v, inCats[0].v, c.name === PATIENTS ? 'var(--brown)' : 'var(--terra)')}</div>`).join('')}</div>`
+          : '<p class="muted">Ainda sem ganhos neste mês.</p>'}
+      </section>
+
       <section class="card fin-card" aria-label="Ganhos por paciente">
-        <div class="row-between"><h2>Ganhos por paciente</h2>${groups.length ? `<span class="pill num">${eur(sum(groups))}</span>` : ''}</div>
+        <div class="row-between"><h2>Pagamentos de pacientes</h2>${groups.length ? `<span class="pill num">${eur(sum(groups))}</span>` : ''}</div>
         ${groups.length ? `<div>${groups.map(g => `<div class="pat-row"><span><b>${esc(g.name)}</b> <span class="muted">· ${g.n} consulta${g.n > 1 ? 's' : ''}</span></span>
             <span class="num"><b>${eur(g.total)}</b></span>${bar(g.total, pMax, 'var(--terra)')}</div>`).join('')}</div>`
           : '<p class="muted">Ainda sem consultas realizadas neste mês. As consultas que marcares como realizadas aparecem aqui.</p>'}
@@ -581,18 +596,20 @@ DB.work = (function () {
   function finEdit(f, kind) {
     kind = f ? f.kind : kind;
     const isExp = kind === 'expense';
+    const base = isExp ? CATS : INCOME_CATS;
+    const opts = f && f.cat && !base.includes(f.cat) ? [...base, f.cat] : base;   // tipo antigo fica disponível
     const today = DB.todayKey(), defDate = month === today.slice(0, 7) ? today : month + '-01';
     const sh = ui.sheet(`
       <h2 class="sheet-title">${f ? 'Editar' : 'Nova'} ${isExp ? 'despesa' : 'entrada de ganho'}</h2>
       <form id="fin-form" novalidate>
         <label class="lbl"><span>${isExp ? 'O que foi' : 'De onde veio'}</span>
-          <input class="field" id="fin-desc" autocomplete="off" placeholder="${isExp ? 'ex.: Renda do consultório' : 'ex.: Workshop'}" value="${f ? esc(f.desc || '') : ''}"></label>
+          <input class="field" id="fin-desc" autocomplete="off" placeholder="${isExp ? 'ex.: Supermercado' : 'ex.: Salário de dezembro'}" value="${f ? esc(f.desc || '') : ''}"></label>
         <div class="grid2 tight">
           <label class="lbl"><span>Valor (€)</span><input class="field" id="fin-amount" inputmode="decimal" autocomplete="off" value="${f ? money(f.amount) : ''}"></label>
           <label class="lbl"><span>Data</span><input class="field" type="date" id="fin-date" value="${esc(f ? f.date : defDate)}"></label>
         </div>
-        ${isExp ? `<label class="lbl"><span>Tipo</span><select class="field" id="fin-cat">
-          <option value="">—</option>${CATS.map(c => `<option ${f && f.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>` : ''}
+        <label class="lbl"><span>Tipo</span><select class="field" id="fin-cat">
+          <option value="">—</option>${opts.map(c => `<option ${f && f.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
         <p class="error" id="fin-err" hidden></p>
         <div class="sheet-actions">
           ${f ? '<button type="button" class="btn danger-ghost" id="fin-del">Apagar</button>' : '<button type="button" class="btn ghost" data-close>Cancelar</button>'}
@@ -608,7 +625,7 @@ DB.work = (function () {
       const desc = $('#fin-desc').value.trim(), amount = calc.parse($('#fin-amount').value), date = $('#fin-date').value;
       if (!(amount > 0)) return err('Indica o valor (ex.: 25 ou 12,90).');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return err('Escolhe a data.');
-      await store.save('finance', { ...(f || {}), kind, desc, amount, date, cat: isExp ? $('#fin-cat').value : '' });
+      await store.save('finance', { ...(f || {}), kind, desc, amount, date, cat: $('#fin-cat').value });
       month = date.slice(0, 7);
       sh.close(); rerender();
     });
