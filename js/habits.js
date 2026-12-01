@@ -48,6 +48,8 @@ DB.habits = (function () {
       store.get('settings', 'goals'), store.byDate('foodEntries', key), store.byDate('workouts', key),
       store.byDate('water', key), store.byDate('reading', key), store.all('books'),
       store.all('habits'), store.byDate('habitLogs', key), store.get('steps', 'steps:' + key)]);
+    const wd = (await store.get('whoopDays', 'whoop:' + key)) || {};
+    const whoopOn = !!settings.whoopSince && key >= settings.whoopSince;
     const steps = stepsRec ? stepsRec.steps : 0;
     const t = calc.total(food);
     const waterMl = water.reduce((s, w) => s + w.ml, 0);
@@ -59,6 +61,11 @@ DB.habits = (function () {
       { key: 'water', label: 'Água', done: waterMl >= settings.waterMl, counts: true },
       // os passos só contam a partir do dia em que a funcionalidade foi acrescentada
       { key: 'steps', label: 'Passos', done: steps >= (settings.stepsGoal || 10000), counts: !settings.stepsSince || key >= settings.stepsSince },
+      // WHOOP: sono e nível de atividade (só a partir do dia em que foi ligada)
+      ...(whoopOn ? [
+        { key: 'sleep', label: 'Sono', done: (wd.sleepMin || 0) >= (settings.sleepGoalH || 7) * 60, counts: true },
+        { key: 'strain', label: 'Atividade', done: (wd.strain || 0) >= (settings.strainGoal || 10), counts: true },
+      ] : []),
       { key: 'training', label: workouts.length ? 'Treino' : 'Treino · descanso', done: workouts.length > 0, counts: workouts.length > 0 },
       { key: 'reading', label: hasBooks ? 'Leitura' : 'Leitura · sem livro', done: rd.met, counts: hasBooks },
       ...habits.filter(h => appliesOn(h, key)).sort((a, b) => a.name.localeCompare(b.name, 'pt')).map(h => ({
@@ -66,7 +73,7 @@ DB.habits = (function () {
     ];
     const counted = items.filter(i => i.counts);
     return { items, done: counted.filter(i => i.done).length, total: counted.length,
-      t, settings, workouts, waterMl, steps, reading: rd, books: books.filter(b => !b.archived) };
+      t, settings, workouts, waterMl, steps, whoop: whoopOn ? wd : null, reading: rd, books: books.filter(b => !b.archived) };
   }
 
   /* ---------- Render principal ---------- */
@@ -116,7 +123,9 @@ DB.habits = (function () {
         <p class="protein-figure"><span class="num">${n0(steps)}</span><small> / ${n0(sGoal)}</small></p>
         ${ui.bar(steps, sGoal, steps >= sGoal ? 'var(--brown)' : 'var(--blue)')}
         <button type="button" class="btn ghost full" data-act="steps-edit">${stepsRec ? 'Atualizar passos' : 'Registar passos'}</button>
+        ${stepsRec && stepsRec.source === 'whoop' ? '<p class="muted small-note">Valor vindo da WHOOP.</p>' : ''}
       </section>
+      ${await DB.whoop.cardHTML(date)}
       <section class="card">
         <h2>Hábitos do dia</h2>
         ${today.length ? `<ul class="habit-rows">${today.map(row).join('')}</ul>`
@@ -545,6 +554,7 @@ DB.habits = (function () {
     if (!t) return;
     if (t.dataset.tab) { tab = t.dataset.tab; return rerender(); }
     const id = t.dataset.id;
+    if (t.dataset.act && t.dataset.act.startsWith('whoop-')) return DB.whoop.onAct(t, view, rerender);
     switch (t.dataset.act) {
       case 'prev': date = DB.shiftKey(date, -1); return rerender();
       case 'next': if (date < DB.todayKey()) date = DB.shiftKey(date, 1); return rerender();

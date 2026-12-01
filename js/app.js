@@ -51,6 +51,13 @@
         <p class="muted">${proteinLeft > 0 ? `Faltam <b class="num">${n0(proteinLeft)} g</b> para o objetivo` : 'Objetivo atingido'}</p>
       </section>
 
+      ${st.whoop ? `<a class="card tap whoop-mini" href="#habitos" data-open="passos" aria-label="Sono e atividade (WHOOP)">
+        <div class="row-between"><h2>Sono</h2><span class="num muted"><b>${DB.whoop.hm(st.whoop.sleepMin || 0)}</b> / ${n1(settings.sleepGoalH || 7)} h</span></div>
+        ${bar((st.whoop.sleepMin || 0) / 60, settings.sleepGoalH || 7, (st.whoop.sleepMin || 0) / 60 >= (settings.sleepGoalH || 7) ? 'var(--brown)' : 'var(--blue)')}
+        <div class="row-between"><h2>Atividade</h2><span class="num muted"><b>${st.whoop.strain == null ? '—' : n1(st.whoop.strain)}</b> / ${n1(settings.strainGoal || 10)} strain</span></div>
+        ${bar(st.whoop.strain || 0, settings.strainGoal || 10, (st.whoop.strain || 0) >= (settings.strainGoal || 10) ? 'var(--brown)' : 'var(--terra)')}
+      </a>` : ''}
+
       <a class="card tap steps-mini" href="#habitos" data-open="passos" aria-label="Passos">
         <div class="row-between"><h2>Passos</h2>
           <span class="num muted"><b class="steps-n">${n0(st.steps)}</b> / ${n0(settings.stepsGoal || 10000)}</span></div>
@@ -132,7 +139,11 @@
     if (a) DB.habits.open(a.dataset.open);
   }, true);
   window.addEventListener('hashchange', route);
-  DB.init().then(route);
+  DB.init()
+    .then(() => DB.whoop.handleReturn())
+    .then(route)
+    .then(() => DB.whoop.autoSync())
+    .then(changed => { if (changed && ['', '#hoje', '#habitos', '#treino'].includes(location.hash)) route(); });
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
