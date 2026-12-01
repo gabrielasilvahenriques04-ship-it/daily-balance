@@ -88,6 +88,7 @@ DB.training = (function () {
     const d = ui.longDate(DB.keyToDate(date));
     const title = date === today ? 'Hoje' : date === DB.shiftKey(today, -1) ? 'Ontem' : d.weekday;
     return `
+      ${await weekHTML()}
       <div class="daynav">
         <button type="button" class="icon-btn" data-act="prev" aria-label="Dia anterior">‹</button>
         <div class="daynav-label"><b>${esc(title)}</b><span class="muted">${esc(d.day)}</span></div>
@@ -97,6 +98,88 @@ DB.training = (function () {
       ${sessions.length ? sessions.map(w => sessionCard(w)).join('')
         : '<section class="card"><p class="muted">Sem treino registado neste dia.</p></section>'}
       <button type="button" class="btn full" data-act="new-session">+ Nova sessão</button>`;
+  }
+
+  /* ---------- TREINOS PROGRAMADOS ----------
+     Ficam no plano do dia (coleção "agenda", tipo treino), por isso aparecem
+     sozinhos nas caixas do ecrã Hoje (Hoje, Amanhã, quarta…), a bordô. */
+  const WD = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  const next7 = () => Array.from({ length: 7 }, (_, i) => DB.shiftKey(DB.todayKey(), i));
+  const dayName = (k, i) => i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : ui.longDate(DB.keyToDate(k)).weekday.replace(/-feira/i, '');
+
+  async function weekHTML() {
+    const days = next7();
+    const all = (await store.all('agenda')).filter(a => a.kind === 'treino' && days.includes(a.date))
+      .sort((a, b) => (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99')));
+    const rows = days.map((d, i) => {
+      const list = all.filter(a => a.date === d);
+      if (!list.length) return '';
+      return `<li class="tw-day"><span class="tw-dname">${esc(dayName(d, i))}</span><div>${list.map(a => `
+        <button type="button" class="tw-item ${a.done ? 'done' : ''}" data-act="edit-sched" data-id="${esc(a.id)}">
+          <b>${esc(a.title)}</b><span class="muted num">${esc(a.time || 'sem hora')}${a.endTime ? ' – ' + esc(a.endTime) : ''}</span></button>`).join('')}</div></li>`;
+    }).join('');
+    return `<section class="card tw-card">
+      <div class="row-between"><h2>Treinos da semana</h2></div>
+      ${rows ? `<ul class="tw-list">${rows}</ul>` : '<p class="muted">Ainda não tens treinos programados para os próximos 7 dias.</p>'}
+      <button type="button" class="btn full" data-act="schedule">+ Programar treinos</button>
+      <p class="muted tw-note">Aparecem também no ecrã Hoje, na caixa de cada dia.</p>
+    </section>`;
+  }
+
+  async function openSchedule() {
+    const plans = (await store.all('plans')).sort((a, b) => a.name.localeCompare(b.name, 'pt'));
+    const days = next7();
+    let act = 'pilates', planId = null;
+    const picked = new Set();
+    const sh = ui.sheet(`
+      <h2 class="sheet-title">Programar treinos</h2>
+      <form id="ts-form" novalidate>
+        <p class="muted">Que treino?</p>
+        <div class="chips" id="ts-acts">${ACTIVITIES.map(([k, l]) => `<button type="button" class="chip" data-a="${k}" aria-pressed="${k === act}">${esc(l)}</button>`).join('')}
+          ${plans.map(p => `<button type="button" class="chip" data-p="${esc(p.id)}" aria-pressed="false">Plano: ${esc(p.name)}</button>`).join('')}</div>
+        <label class="lbl"><span>Nome</span><input class="field" id="ts-name" autocomplete="off" value="${esc(actLabel(act))}"></label>
+        <p class="muted">Em que dias?</p>
+        <div class="ts-days" id="ts-days">${days.map((d, i) => { const dt = DB.keyToDate(d);
+          return `<button type="button" class="ts-day" data-d="${d}" aria-pressed="false"><span>${i === 0 ? 'hoje' : WD[dt.getDay()]}</span><b class="num">${dt.getDate()}</b></button>`; }).join('')}</div>
+        <div class="grid2 tight">
+          <label class="lbl"><span>Hora</span><input class="field" type="time" id="ts-time"></label>
+          <label class="lbl"><span>Até (opcional)</span><input class="field" type="time" id="ts-end"></label>
+        </div>
+        <label class="lbl"><span>Repetir</span><select class="field" id="ts-rep">
+          <option value="1">Só esta semana</option><option value="4">Nas próximas 4 semanas</option>
+          <option value="8">Nas próximas 8 semanas</option><option value="12">Nas próximas 12 semanas</option></select></label>
+        <p class="error" id="ts-err" hidden></p>
+        <div class="sheet-actions">
+          <button type="button" class="btn ghost" data-close>Cancelar</button>
+          <button type="submit" class="btn">Guardar</button>
+        </div>
+      </form>`);
+    const $ = q => sh.el.querySelector(q);
+    $('#ts-acts').addEventListener('click', e => {
+      const b = e.target.closest('[data-a],[data-p]'); if (!b) return;
+      const old = act === 'musculacao' && planId ? (plans.find(p => p.id === planId) || {}).name : actLabel(act);
+      if (b.dataset.p) { planId = b.dataset.p; act = 'musculacao'; } else { planId = null; act = b.dataset.a; }
+      sh.el.querySelectorAll('#ts-acts .chip').forEach(x => x.setAttribute('aria-pressed', x === b));
+      const nm = $('#ts-name').value.trim();
+      if (!nm || nm === old) $('#ts-name').value = planId ? plans.find(p => p.id === planId).name : actLabel(act);
+    });
+    $('#ts-days').addEventListener('click', e => {
+      const b = e.target.closest('[data-d]'); if (!b) return;
+      picked.has(b.dataset.d) ? picked.delete(b.dataset.d) : picked.add(b.dataset.d);
+      b.setAttribute('aria-pressed', picked.has(b.dataset.d));
+    });
+    $('#ts-form').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const err = m => { $('#ts-err').textContent = m; $('#ts-err').hidden = false; };
+      if (!picked.size) return err('Escolhe pelo menos um dia.');
+      const time = $('#ts-time').value;
+      if (!time) return err('Escolhe a hora.');
+      const weeks = +$('#ts-rep').value || 1, title = $('#ts-name').value.trim() || actLabel(act);
+      for (const d of picked) for (let w = 0; w < weeks; w++)
+        await store.save('agenda', { date: DB.shiftKey(d, 7 * w), time, endTime: $('#ts-end').value, title, kind: 'treino',
+          activity: act, planId, done: false, photo: null, recipeId: null });
+      sh.close(); rerender();
+    });
   }
 
   /* Escolher exercício da biblioteca (ou criar um novo). Usado nas sessões e nos planos. */
@@ -517,6 +600,8 @@ DB.training = (function () {
       case 'next': if (date < DB.todayKey()) date = DB.shiftKey(date, 1); return rerender();
       case 'today': date = DB.todayKey(); return rerender();
       case 'new-session': return chooseSession();
+      case 'schedule': return openSchedule();
+      case 'edit-sched': { const a = await store.get('agenda', t.dataset.id); if (a) DB.agenda.edit(a, a.date, rerender); return; }
       case 'start-plan': { const pl = await store.get('plans', t.dataset.id); if (pl) openSession(null, pl); return; }
       case 'new-plan': return openPlan(null);
       case 'edit-plan': { const pl = await store.get('plans', t.dataset.id); if (pl) openPlan(pl); return; }

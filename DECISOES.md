@@ -208,3 +208,7 @@
 ## Contas: equipa separada e despesas fixas
 - Pacientes individuais pagam sempre 40 € ou mais e só esses levam fatura-recibo. Consultas abaixo de 40 € ou de pacientes da equipa vão para "Equipa" (retenção na fonte, sem SS/IRS do quadro individual).
 - Despesas fixas (débito direto) em settings "fixed": nome, valor, dia, tipo, mês de início. Contam como despesas em cada mês, no dia do débito, sem serem guardadas como movimentos.
+
+## 2026-12-01 — Programar os treinos da semana
+- No separador Treino (Sessões) há o cartão "Treinos da semana" com "+ Programar treinos": escolhe-se o treino (atividade ou plano), os dias (próximos 7), a hora e, se quiser, repetir nas próximas 4, 8 ou 12 semanas.
+- Cada treino programado fica no plano do dia (tipo Treino), por isso aparece sozinho nas caixas do ecrã Hoje, a bordô, e pode ser editado ou apagado como os outros itens.
