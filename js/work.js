@@ -476,7 +476,7 @@ DB.work = (function () {
   const TAX_DEFAULT = { ssPct: 21.4, ssBase: 70, irsPct: 23 };
   // Orçamento: meta de poupança mensal e tipos de despesa que são custos fixos (alteráveis)
   const FIXED_DEFAULT = ['Casa', 'Telemóvel', 'Subscrições', 'Gym', 'Quotas OPP', 'Transportes'];
-  const taxSettings = async () => ({ ...TAX_DEFAULT, savingsGoal: 0, fixedCats: FIXED_DEFAULT, ...((await store.get('settings', 'finance')) || {}) });
+  const taxSettings = async () => ({ ...TAX_DEFAULT, savingsGoal: 0, savingsStart: 0, fixedCats: FIXED_DEFAULT, ...((await store.get('settings', 'finance')) || {}) });
 
   async function financeHTML() {
     const [y, m] = month.split('-').map(Number);
@@ -622,13 +622,14 @@ DB.work = (function () {
       </section>
 
       <section class="card fin-card fin-save" aria-label="Poupança">
-        <div class="row-between"><h2>Poupança</h2><button type="button" class="link-btn" data-act="fin-budget">${tx.savingsGoal ? 'Mudar meta' : 'Definir meta'}</button></div>
+        <div class="row-between"><h2>Poupança</h2><button type="button" class="link-btn" data-act="fin-budget">${tx.savingsGoal ? 'Ajustar' : 'Definir meta'}</button></div>
         <div class="save-row">
           <div class="dash-tile-ring">${ui.ring(saved, tx.savingsGoal || 1, { size: 78, stroke: 8, color: 'var(--c-green)', track: '#E8EFDD' })}
             <span class="ring-center num">${tx.savingsGoal ? n0(ui.pct(saved, tx.savingsGoal) * 100) + '%' : '–'}</span></div>
           <div class="save-side">
             <p class="num"><b>${eur(saved)}</b> <span class="muted">${tx.savingsGoal ? `de ${eur(tx.savingsGoal)} este mês` : 'este mês'}</span></p>
-            <p class="muted">Total poupado: <b class="num">${eur(sum(allFin.filter(f => f.kind === 'saving')))}</b></p>
+            <p class="muted">Total poupado: <b class="num">${eur((tx.savingsStart || 0) + sum(allFin.filter(f => f.kind === 'saving')))}</b></p>
+            ${tx.savingsStart ? `<p class="muted save-start">inclui ${eur(tx.savingsStart)} que já tinhas</p>` : `<button type="button" class="link-btn" data-act="fin-budget">+ Juntar a poupança que já tens</button>`}
           </div>
         </div>
         <button type="button" class="btn full" data-act="fin-new" data-kind="saving">+ Pôr na poupança</button>
@@ -729,6 +730,7 @@ DB.work = (function () {
       <h2 class="sheet-title">Poupança e custos fixos</h2>
       <form id="bd-form" novalidate>
         <label class="lbl"><span>Meta de poupança por mês (€)</span><input class="field" id="bd-goal" inputmode="decimal" placeholder="ex.: 200" value="${tx.savingsGoal ? inputVal(tx.savingsGoal) : ''}"></label>
+        <label class="lbl"><span>Poupança que já tens (€)</span><input class="field" id="bd-start" inputmode="decimal" placeholder="ex.: 3500" value="${tx.savingsStart ? inputVal(tx.savingsStart) : ''}"></label>
         <p class="muted">Custos fixos: o que pagas todos os meses. O resto conta como gasto variável.</p>
         <div class="chips" id="bd-fixed">${CATS.map(c => `<button type="button" class="chip" data-c="${esc(c)}" aria-pressed="${fixedSel.has(c)}">${esc(c)}</button>`).join('')}</div>
         <p class="error" id="bd-err" hidden></p>
@@ -743,9 +745,11 @@ DB.work = (function () {
     $('#bd-form').addEventListener('submit', async ev => {
       ev.preventDefault();
       const v = $('#bd-goal').value.trim(), goal = v === '' ? 0 : calc.parse(v);
+      const v2 = $('#bd-start').value.trim(), start = v2 === '' ? 0 : calc.parse(v2);
+      if (!(start >= 0)) { $('#bd-err').textContent = 'A poupança que já tens tem de ser um número (ex.: 3500).'; $('#bd-err').hidden = false; return; }
       if (!(goal >= 0)) { $('#bd-err').textContent = 'A meta tem de ser um número (ex.: 200).'; $('#bd-err').hidden = false; return; }
       const cur = (await store.get('settings', 'finance')) || { id: 'finance', ...TAX_DEFAULT };
-      await store.save('settings', { ...cur, savingsGoal: goal, fixedCats: [...fixedSel] });
+      await store.save('settings', { ...cur, savingsGoal: goal, savingsStart: start, fixedCats: [...fixedSel] });
       sh.close(); rerender();
     });
   }

@@ -146,3 +146,4 @@
 - Custos fixos por defeito: Casa, Telemóvel, Subscrições, Gym, Quotas OPP, Transportes (alteráveis em "Ajustar").
 - "Sobra do mês" = ganhos líquidos estimados − despesas − poupança.
 - Dicas calculadas com os gastos dela (categorias acima da média, maior gasto variável, Uber Eats, subscrições, compras), até 4.
+- Poupança que já tinha: valor inicial (settings/finance.savingsStart), somado ao total poupado.

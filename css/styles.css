@@ -876,3 +876,4 @@ a.card.tap.work-mini { display: grid; gap: 6px; background: var(--baby-pink); bo
 .tx-amt .saving { color: #4D6631; }
 .fin-actions { grid-template-columns: 1fr 1fr; }
 .fin-actions .fin-save-btn { grid-column: 1 / -1; }
+.save-start { font-size: 12.5px; } .save-side .link-btn { font-size: 13.5px; padding: 0; }
