@@ -104,17 +104,18 @@ DB.challenges = (function () {
     : f.kind === 'special' ? `Flor especial · ${f.challenge} · 30 dias concluídos (${ui.shortDate(f.date)})`
     : `Flor · ${f.challenge} · semana ${f.day / 7} (${ui.shortDate(f.date)})`;
 
-  function gardenHTML(results) {
-    const all = results.flatMap(r => r.flowers).sort((a, b) => (a.date < b.date ? -1 : 1));
+  function gardenHTML(results, taskFlowers = []) {
+    const all = [...results.flatMap(r => r.flowers), ...taskFlowers].sort((a, b) => (a.date < b.date ? -1 : 1));
     const c = k => all.filter(f => f.kind === k).length;
     return `
       <section class="card garden-card">
         <h2>O meu jardim</h2>
         ${all.length ? `
-          <p class="muted"><b class="num">${c('week')}</b> ${c('week') === 1 ? 'flor' : 'flores'} · <b class="num">${c('special')}</b> ${c('special') === 1 ? 'especial' : 'especiais'} · <b class="num">${c('wilted')}</b> ${c('wilted') === 1 ? 'murcha' : 'murchas'}</p>
-          <div class="garden" role="list">${all.map(f => `<span class="flower ${f.kind}" role="listitem" title="${esc(flowerTitle(f))}" aria-label="${esc(flowerTitle(f))}">${flowerSVG(f.kind)}</span>`).join('')}</div>`
+          <p class="muted">${[['week', 'flor', 'flores'], ['special', 'especial', 'especiais'], ['task', 'de tarefa', 'de tarefas'], ['wilted', 'murcha', 'murchas']]
+            .filter(([k]) => c(k)).map(([k, one, many]) => `<b class="num">${c(k)}</b> ${c(k) === 1 ? one : many}`).join(' · ')}</p>
+          <div class="garden" role="list">${all.map(f => f.kind === 'task' ? DB.todos.flowerHTML(f) : `<span class="flower ${f.kind}" role="listitem" title="${esc(flowerTitle(f))}" aria-label="${esc(flowerTitle(f))}">${flowerSVG(f.kind)}</span>`).join('')}</div>`
           : `<div class="garden empty"><span class="flower ghost">${flowerSVG('week')}</span></div>
-             <p class="muted">O jardim ainda está vazio. Cada semana completa de um desafio faz nascer uma flor.</p>`}
+             <p class="muted">O jardim ainda está vazio. Cada semana completa de um desafio, e cada tarefa concluída, faz nascer uma flor.</p>`}
       </section>`;
   }
 
@@ -150,7 +151,7 @@ DB.challenges = (function () {
     const active = results.filter(r => !r.completedOn && !r.ch.endedOn);
     const past = results.filter(r => r.completedOn || r.ch.endedOn);
     return `
-      ${gardenHTML(results)}
+      ${gardenHTML(results, DB.todos ? await DB.todos.flowers() : [])}
       ${active.map(challengeCard).join('')}
       <button type="button" class="btn full" data-act="ch-new">+ Novo desafio de 30 dias</button>
       ${past.length ? `<h2 class="section-title">Desafios anteriores</h2>${past.map(challengeCard).join('')}` : ''}

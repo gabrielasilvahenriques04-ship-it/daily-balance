@@ -19,7 +19,8 @@ DB.work = (function () {
   const COL = 'appointments';
   const money = v => (v == null || Number.isNaN(v) ? '' : Number.isInteger(v) ? String(v) : v.toFixed(2).replace('.', ','));
 
-  let mode = 'semana';   // dia | semana | pendentes
+  let mode = 'semana';   // dia | semana | pendentes | contas
+  let month = DB.todayKey().slice(0, 7);   // mês aberto em Contas (AAAA-MM)
   let date = DB.todayKey();
   let view = null;
 
@@ -30,8 +31,11 @@ DB.work = (function () {
 
   async function inRange(from, to) {
     const all = await store.all(COL);
-    return all.filter(a => a.date >= from && a.date <= to).sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b));
+    return all.filter(a => !a.noteOnly && a.date >= from && a.date <= to).sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b));
   }
+
+  /* Nota de consulta por enviar: consultas realizadas ou cujo dia já chegou, sem nota enviada */
+  const needsNote = a => !a.noteSent && (a.done || a.date <= DB.todayKey());
 
   const totals = list => {
     const done = list.filter(a => a.done);
@@ -39,7 +43,7 @@ DB.work = (function () {
       n: list.length, done: done.length,
       earned: done.reduce((s, a) => s + (a.price || 0), 0),
       expected: list.reduce((s, a) => s + (a.price || 0), 0),
-      notes: done.filter(a => !a.noteSent).length,
+      notes: list.filter(needsNote).length,
       unconfirmed: list.filter(a => !a.confirmed && !a.done).length,
       unpaid: list.filter(a => !a.paid && (a.done || a.confirmed)).length,
     };
@@ -48,17 +52,17 @@ DB.work = (function () {
   /* ---------- Render principal ---------- */
   async function render(el) {
     view = el;
-    const seg = [['dia', 'Dia'], ['semana', 'Semana'], ['pendentes', 'Pendentes']]
+    const seg = [['dia', 'Dia'], ['semana', 'Semana'], ['pendentes', 'Pendentes'], ['contas', 'Contas']]
       .map(([k, l]) => `<button type="button" data-act="mode" data-mode="${k}" aria-pressed="${mode === k}">${l}</button>`).join('');
-    const body = mode === 'dia' ? await dayHTML() : mode === 'semana' ? await weekHTML() : await pendingHTML();
+    const body = mode === 'dia' ? await dayHTML() : mode === 'semana' ? await weekHTML() : mode === 'pendentes' ? await pendingHTML() : await financeHTML();
     view.innerHTML = `
       <header class="top row-between"><div><p class="weekday">Agenda de consultas</p><h1>Work</h1></div>
         <button type="button" class="btn ghost" data-act="clients">Pacientes</button></header>
-      <div class="seg" role="group" aria-label="Vista">${seg}</div>
+      <div class="seg seg4" role="group" aria-label="Vista">${seg}</div>
       ${DB.persistent ? '' : '<p class="demo-note">Pré-visualização: os dados não ficam guardados depois de fechar.</p>'}
       ${body}
-      <button type="button" class="btn full" data-act="new">+ Nova consulta</button>
-      ${mode === 'pendentes' ? '' : '<p class="muted lib-hint">Toca numa consulta quando ela acontecer: fica rosa e conta o valor ganho. Os dados das consultas ficam só neste telemóvel.</p>'}`;
+      ${mode === 'contas' ? '' : '<button type="button" class="btn full" data-act="new">+ Nova consulta</button>'}
+      ${mode === 'pendentes' || mode === 'contas' ? '' : '<p class="muted lib-hint">Toca numa consulta quando ela acontecer: fica rosa e conta o valor ganho. Os dados das consultas ficam só neste telemóvel.</p>'}`;
     view.onclick = onClick;
   }
   const rerender = () => render(view);
@@ -103,12 +107,12 @@ DB.work = (function () {
           <span class="appt-time num">${esc(a.time || '--:--')}</span>
           <span class="appt-name"><b>${esc(a.client)}</b>
             <span class="muted">${a.done ? 'Realizada' : 'Toca quando acontecer'}</span></span>
-          <span class="appt-val num">${a.done ? '+' + eur(a.price) : eur(a.price)}</span>
+          <span class="appt-val num">${a.prepaid ? '<span class="prepaid">Já pagou</span>' : a.done ? '+' + eur(a.price) : eur(a.price)}</span>
         </button>
         <div class="appt-foot">
           <div class="appt-tasks">
             ${task(a, 'confirmed', 'Horário confirmado', 'Confirmar horário')}
-            ${task(a, 'paid', 'Pago', 'Por pagar')}
+            ${a.prepaid ? '' : task(a, 'paid', 'Pago', 'Por pagar')}
             ${task(a, 'noteSent', 'Nota de consulta enviada', 'Nota de consulta a enviar')}
           </div>
           <button type="button" class="link-btn" data-act="edit" data-id="${esc(a.id)}">Editar</button>
@@ -164,14 +168,16 @@ DB.work = (function () {
   /* ---------- PENDENTES ----------
      Mensagens para confirmar horário: consultas das próximas 2 semanas ainda sem confirmação.
      Por pagar: consultas confirmadas ou realizadas ainda sem pagamento.
-     Notas a enviar: consultas realizadas sem nota enviada. */
+     Notas a enviar: todas as consultas realizadas ou já passadas sem nota enviada (sem limite de datas). */
   async function pendingHTML() {
     const today = DB.todayKey(), all = await store.all(COL);
     const sort = l => l.sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b));
     const when = a => `${ui.shortDate(a.date)}${a.time ? ' · ' + a.time : ''}`;
-    const toConfirm = sort(all.filter(a => !a.confirmed && !a.done && a.date >= today && a.date <= DB.shiftKey(today, 13)));
-    const toPay = sort(all.filter(a => !a.paid && (a.done || a.confirmed)));
-    const notes = sort(all.filter(a => a.done && !a.noteSent));
+    const appts = all.filter(a => !a.noteOnly);
+    const toConfirm = sort(appts.filter(a => !a.confirmed && !a.done && a.date >= today && a.date <= DB.shiftKey(today, 13)));
+    const toPay = sort(appts.filter(a => !a.paid && (a.done || a.confirmed)));
+    // inclui as notas acrescentadas à mão (consultas que não estão na agenda)
+    const notes = sort(all.filter(a => a.noteOnly ? !a.noteSent : needsNote(a)));
     const owed = toPay.reduce((s, a) => s + (a.price || 0), 0);
     const row = (a, field, extra = '') => `<li>
         <button type="button" class="pend-row" data-act="flag" data-field="${field}" data-id="${esc(a.id)}" aria-pressed="false">
@@ -189,7 +195,8 @@ DB.work = (function () {
       <p class="muted lib-hint">Toca no círculo quando estiver tratado: a pessoa sai desta lista.</p>
       ${block('Confirmar horário', `${toConfirm.length}`, toConfirm, 'confirmed', 'Ninguém por confirmar nas próximas 2 semanas.', 'pend-blue')}
       ${block('Por pagar', eur(owed), toPay, 'paid', 'Tudo pago.', 'pend-pink')}
-      ${block('Notas de consulta a enviar', `${notes.length}`, notes, 'noteSent', 'Todas as notas enviadas.', '')}`;
+      ${block('Notas de consulta a enviar', `${notes.length}`, notes, 'noteSent', 'Não tens notas por enviar.', '').replace('</section>',
+        '<button type="button" class="add-btn" data-act="add-notes">+ Acrescentar nomes</button><p class="muted small-note">Para consultas que não estão na agenda (por exemplo, de antes de usares a app).</p></section>')}`;
   }
 
   /* ---------- Ações ---------- */
@@ -202,6 +209,10 @@ DB.work = (function () {
     if (act === 'today') { date = DB.todayKey(); return rerender(); }
     if (act === 'open-day') { date = b.dataset.date; mode = 'dia'; return rerender(); }
     if (act === 'clients') return clientsSheet();
+    if (act === 'add-notes') return addNotes();
+    if (act === 'm-prev' || act === 'm-next') { month = shiftMonth(month, act === 'm-next' ? 1 : -1); return rerender(); }
+    if (act === 'fin-new') return finEdit(null, b.dataset.kind);
+    if (act === 'fin-edit') return finEdit(await store.get('finance', id));
     if (act === 'new') return edit(null, b.dataset.date || (mode === 'dia' ? date : null));
     if (act === 'edit') return edit(await store.get(COL, id));
     if (act === 'toggle' || act === 'flag') {
@@ -213,6 +224,42 @@ DB.work = (function () {
       await store.save(COL, a);
       return rerender();
     }
+  }
+
+  /* Notas por enviar sem consulta na agenda: um nome por linha */
+  async function addNotes() {
+    const clients = await allClients();
+    const sh = ui.sheet(`
+      <h2 class="sheet-title">Notas por enviar</h2>
+      <p class="muted">Escreve um nome por linha. Aparecem em Pendentes até tocares no círculo.</p>
+      <form id="nt-form" novalidate>
+        <textarea class="field area" id="nt-names" rows="6" autocomplete="off" placeholder="Um nome por linha"></textarea>
+        <div class="ap-picks" id="nt-picks">${clients.slice(0, 60).map(c => `<button type="button" class="chip" data-name="${esc(c.name)}">${esc(c.name)}</button>`).join('')}</div>
+        <label class="lbl"><span>Data da consulta</span><input class="field" type="date" id="nt-date" value="${DB.todayKey()}"></label>
+        <p class="error" id="nt-err" hidden></p>
+        <div class="sheet-actions"><button type="button" class="btn ghost" data-close>Cancelar</button><button type="submit" class="btn">Guardar</button></div>
+      </form>`);
+    const $ = q => sh.el.querySelector(q);
+    // tocar num paciente acrescenta-o à lista
+    $('#nt-picks').addEventListener('click', e => {
+      const b = e.target.closest('[data-name]');
+      if (!b) return;
+      const t = $('#nt-names'), lines = t.value.split('\n').map(l => l.trim()).filter(Boolean);
+      if (!lines.some(l => norm(l) === norm(b.dataset.name))) lines.push(b.dataset.name);
+      t.value = lines.join('\n'); b.classList.add('on');
+    });
+    $('#nt-form').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const names = $('#nt-names').value.split('\n').map(l => l.trim().replace(/\s+/g, ' ')).filter(Boolean);
+      const d = $('#nt-date').value || DB.todayKey();
+      if (!names.length) { $('#nt-err').textContent = 'Escreve pelo menos um nome.'; $('#nt-err').hidden = false; return; }
+      for (const n of names) {
+        const m = clients.filter(c => norm(c.name) === norm(n));
+        await store.save(COL, { noteOnly: true, client: m.length === 1 ? m[0].name : n, clientId: m.length === 1 ? m[0].id : null,
+          date: d, time: '', price: 0, done: true, paid: true, confirmed: true, noteSent: false });
+      }
+      sh.close(); rerender();
+    });
   }
 
   /* ---------- PACIENTES (nome + valor por consulta) ---------- */
@@ -302,27 +349,27 @@ DB.work = (function () {
     });
   }
 
+  /* Compara nomes sem maiúsculas, acentos nem espaços a mais */
+  const norm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
+
   async function edit(a, presetDate) {
     const clients = await allClients();
     const st = a || { date: presetDate || DB.todayKey(), time: '', client: '', price: '' };
-    const sel = a && a.clientId && clients.some(c => c.id === a.clientId) ? a.clientId : (a ? '__other' : '');
     const sh = ui.sheet(`
       <h2 class="sheet-title">${a ? 'Editar consulta' : 'Nova consulta'}</h2>
       <form id="ap-form" novalidate>
-        ${clients.length ? `<label class="lbl"><span>Paciente</span>
-          <select class="field" id="ap-client">
-            <option value="" ${sel === '' ? 'selected' : ''} disabled>Escolher…</option>
-            ${clients.map(c => `<option value="${esc(c.id)}" ${sel === c.id ? 'selected' : ''}>${esc(clientLabel(c, clients))}</option>`).join('')}
-            <option value="__other" ${sel === '__other' ? 'selected' : ''}>Outra pessoa (escrever o nome)</option>
-          </select></label>` : ''}
-        <label class="lbl" id="ap-name-wrap" ${clients.length && sel !== '__other' ? 'hidden' : ''}><span>Nome</span>
-          <input class="field" id="ap-name" autocomplete="off" value="${esc(st.client)}"></label>
+        <label class="lbl"><span>Paciente</span>
+          <input class="field" id="ap-name" autocomplete="off" placeholder="Escreve o nome" value="${esc(st.client)}"></label>
+        <div class="ap-picks" id="ap-picks" hidden></div>
+        ${clients.length ? '' : '<p class="calc-note">Ainda não tens a lista de pacientes. Junta-a em <b>Pacientes</b> (no topo do Work) e o valor passa a aparecer sozinho.</p>'}
         <div class="grid2 tight">
           <label class="lbl"><span>Data</span><input class="field" type="date" id="ap-date" value="${esc(st.date)}"></label>
           <label class="lbl"><span>Hora</span><input class="field" type="time" id="ap-time" value="${esc(st.time)}"></label>
         </div>
         <label class="lbl"><span>Valor da consulta (€)</span>
-          <input class="field" id="ap-price" inputmode="decimal" autocomplete="off" value="${st.price === '' ? '' : money(st.price)}"></label>
+          <input class="field" id="ap-price" inputmode="decimal" autocomplete="off" value="${st.price === '' ? '' : money(st.price)}">
+          <span class="muted small-note" id="ap-price-note"></span></label>
+        <label class="check"><input type="checkbox" id="ap-prepaid" ${st.prepaid ? 'checked' : ''}> Já pagou (consulta remarcada)</label>
         ${a ? '' : `<label class="lbl"><span>Repetir à mesma hora</span>
           <select class="field" id="ap-rep">
             <option value="1">Só esta vez</option>
@@ -337,12 +384,42 @@ DB.work = (function () {
         </div>
       </form>`);
     const $ = q => sh.el.querySelector(q);
-    // ao escolher a pessoa, preenche o valor habitual
-    if (clients.length) $('#ap-client').addEventListener('change', () => {
-      const v = $('#ap-client').value, c = clients.find(c => c.id === v);
-      $('#ap-name-wrap').hidden = v !== '__other';
-      if (c) $('#ap-price').value = money(c.price);
-      if (v === '__other') $('#ap-name').focus();
+    if (!a) setTimeout(() => $('#ap-name').focus(), 250);
+    let chosen = a && a.clientId ? clients.find(c => c.id === a.clientId) || null : null;
+    let priceTouched = !!a;   // ao editar, não muda o valor que já lá está
+    // remarcação já paga: não pede valor (não conta outra vez como ganho nem como dívida)
+    const syncPrepaid = () => { const on = $('#ap-prepaid').checked; $('#ap-price').disabled = on; $('#ap-price').closest('.lbl').classList.toggle('off', on); };
+    $('#ap-prepaid').addEventListener('change', syncPrepaid); syncPrepaid();
+    $('#ap-price').addEventListener('input', () => { priceTouched = true; $('#ap-price-note').textContent = ''; });
+    const pick = c => {
+      chosen = c;
+      $('#ap-name').value = c.name;
+      $('#ap-price').value = money(c.price);
+      $('#ap-price-note').textContent = 'Valor da lista de pacientes (podes alterar).';
+      $('#ap-picks').hidden = true;
+      priceTouched = false;
+    };
+    // enquanto escreve: mostra as pessoas que começam assim; com um só resultado exato, preenche logo o valor
+    $('#ap-name').addEventListener('input', () => {
+      const q = norm($('#ap-name').value);
+      chosen = null;
+      if (!q) { $('#ap-picks').hidden = true; return; }
+      const exact = clients.filter(c => norm(c.name) === q);
+      const starts = clients.filter(c => norm(c.name).split(' ').some((w, i, ws) => ws.slice(i).join(' ').startsWith(q)));
+      if (exact.length === 1 && starts.length === 1) return pick(exact[0]);
+      if (exact.length === 1 && !priceTouched) { chosen = exact[0]; $('#ap-price').value = money(exact[0].price); $('#ap-price-note').textContent = 'Valor da lista de pacientes (podes alterar).'; }
+      const list = starts.slice(0, 6);
+      $('#ap-picks').innerHTML = list.map(c => `<button type="button" class="chip" data-pick="${esc(c.id)}">${esc(clientLabel(c, clients))} · ${esc(eur(c.price))}</button>`).join('');
+      $('#ap-picks').hidden = !list.length;
+    });
+    $('#ap-picks').addEventListener('click', e => {
+      const b = e.target.closest('[data-pick]');
+      if (b) pick(clients.find(c => c.id === b.dataset.pick));
+    });
+    // ao sair do campo com um nome igual ao da lista, preenche
+    $('#ap-name').addEventListener('change', () => {
+      const m = clients.filter(c => norm(c.name) === norm($('#ap-name').value));
+      if (m.length === 1 && (!chosen || chosen.id !== m[0].id)) pick(m[0]);
     });
     if (a) $('#ap-del').addEventListener('click', async () => {
       const ok = await ui.confirm('Eliminar consulta?', `${a.client}, ${ui.shortDate(a.date)}${a.time ? ' às ' + a.time : ''}.`);
@@ -351,18 +428,25 @@ DB.work = (function () {
     $('#ap-form').addEventListener('submit', async ev => {
       ev.preventDefault();
       const err = t => { $('#ap-err').textContent = t; $('#ap-err').hidden = false; };
-      const v = clients.length ? $('#ap-client').value : '__other';
-      const c = clients.find(c => c.id === v);
-      const client = c ? c.name : $('#ap-name').value.trim();
+      const client = $('#ap-name').value.trim().replace(/\s+/g, ' ');
+      let c = chosen && norm(chosen.name) === norm(client) ? chosen : null;
+      if (!c) { const m = clients.filter(x => norm(x.name) === norm(client)); if (m.length === 1) c = m[0]; }
       const d = $('#ap-date').value, time = $('#ap-time').value;
-      const pv = $('#ap-price').value.trim(), price = pv === '' ? 0 : calc.parse(pv);
-      if (!client) return err(clients.length && !v ? 'Escolhe a pessoa.' : 'Escreve o nome.');
+      const prepaid = $('#ap-prepaid').checked;
+      const pv = prepaid ? '' : $('#ap-price').value.trim(), price = pv === '' ? 0 : calc.parse(pv);
+      if (!client) return err('Escreve o nome.');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return err('Escolhe a data.');
       if (!(price >= 0)) return err('O valor tem de ser um número (ex.: 38,50).');
+      // pessoa nova com valor: entra na lista de pacientes, para a próxima vez já ter o valor
+      if (!c && pv !== '' && !clients.some(x => norm(x.name) === norm(client))) c = await store.save('clients', { name: client, price });
       const reps = a ? 1 : Number($('#ap-rep').value) || 1;
       for (let i = 0; i < reps; i++) {
-        const k = DB.shiftKey(d, 7 * i), base = { client, clientId: c ? c.id : null, date: k, time, price };
-        await store.save(COL, i === 0 && a ? { ...a, ...base } : { ...base, done: false, confirmed: false, paid: false, noteSent: false });
+        // só a primeira consulta é a remarcada (já paga); as repetições seguintes têm o valor normal da pessoa
+        const pp = prepaid && i === 0, normal = c ? c.price : 0;
+        const k = DB.shiftKey(d, 7 * i), base = { client, clientId: c ? c.id : null, date: k, time,
+          price: pp ? 0 : (prepaid ? normal : price), prepaid: pp };
+        if (pp) base.paid = true; else if (a && a.prepaid) base.paid = false;
+        await store.save(COL, i === 0 && a ? { ...a, ...base } : { done: false, confirmed: false, paid: false, noteSent: false, ...base });
       }
       date = d;
       sh.close(); rerender();
@@ -373,6 +457,99 @@ DB.work = (function () {
   async function todaySummary() {
     const list = await inRange(DB.todayKey(), DB.todayKey());
     return list.length ? { list, t: totals(list) } : null;
+  }
+
+  /* ---------- CONTAS: ganhos e despesas ----------
+     Ganhos das consultas: consultas realizadas no mês, agrupadas por paciente.
+     Outros ganhos e despesas: registos à mão (coleção "finance"). */
+  const shiftMonth = (m, n) => { const [y, mo] = m.split('-').map(Number); const d = new Date(y, mo - 1 + n, 1); return DB.todayKey(d).slice(0, 7); };
+  const CATS = ['Consultório / renda', 'Supervisão', 'Formação', 'Material', 'Transportes', 'Impostos e Segurança Social', 'Casa', 'Alimentação', 'Saúde', 'Lazer', 'Outros'];
+
+  async function financeHTML() {
+    const [y, m] = month.split('-').map(Number);
+    const label = new Date(y, m - 1, 1).toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
+    const inMonth = r => r.date && r.date.slice(0, 7) === month;
+    const appts = (await store.all(COL)).filter(a => !a.noteOnly && a.done && (a.price || 0) > 0 && inMonth(a));
+    const fin = (await store.all('finance')).filter(inMonth).sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || '').localeCompare(a.createdAt || ''));
+    const income = fin.filter(f => f.kind === 'income'), expenses = fin.filter(f => f.kind === 'expense');
+    // ganhos por paciente
+    const by = new Map();
+    appts.forEach(a => {
+      const k = a.clientId || norm(a.client);
+      const g = by.get(k) || { name: a.client, n: 0, total: 0 };
+      g.n++; g.total += a.price || 0; by.set(k, g);
+    });
+    const groups = [...by.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'pt'));
+    const sum = l => l.reduce((s, x) => s + (x.amount ?? x.total ?? 0), 0);
+    const gIn = sum(groups) + sum(income), gOut = sum(expenses), bal = gIn - gOut;
+    const row = f => `<li><button type="button" class="fin-row" data-act="fin-edit" data-id="${esc(f.id)}">
+        <span class="pend-main"><b>${esc(f.desc || (f.kind === 'income' ? 'Ganho' : 'Despesa'))}</b>
+          <span class="muted">${esc(ui.shortDate(f.date))}${f.cat ? ' · ' + esc(f.cat) : ''}</span></span>
+        <span class="num fin-val ${f.kind}">${f.kind === 'expense' ? '−' : '+'}${eur(f.amount)}</span></button></li>`;
+    return `
+      <div class="daynav">
+        <button type="button" class="icon-btn" data-act="m-prev" aria-label="Mês anterior">‹</button>
+        <div class="daynav-label"><b>${esc(label.charAt(0).toUpperCase() + label.slice(1))}</b><span class="muted">Ganhos e despesas</span></div>
+        <button type="button" class="icon-btn" data-act="m-next" aria-label="Mês seguinte">›</button>
+      </div>
+      <section class="card work-sum fin-sum">
+        <div class="work-sum-main"><span class="muted">Saldo do mês</span><b class="num ${bal < 0 ? 'neg' : ''}">${bal < 0 ? '−' : ''}${eur(Math.abs(bal))}</b></div>
+        <dl class="work-kpis">
+          <div><dt>Ganhos</dt><dd class="num">${eur(gIn)}</dd></div>
+          <div><dt>Despesas</dt><dd class="num">${eur(gOut)}</dd></div>
+        </dl>
+      </section>
+      <section class="card pend pend-pink">
+        <div class="row-between"><h2>Ganhos por paciente</h2>${groups.length ? `<span class="pill num">${eur(sum(groups))}</span>` : ''}</div>
+        ${groups.length ? `<ul class="pend-list">${groups.map(g => `<li><div class="fin-row static">
+            <span class="pend-main"><b>${esc(g.name)}</b><span class="muted">${g.n} consulta${g.n > 1 ? 's' : ''}</span></span>
+            <span class="num fin-val income">${eur(g.total)}</span></div></li>`).join('')}</ul>`
+          : '<p class="muted">Ainda sem consultas realizadas neste mês. As consultas que marcares como realizadas aparecem aqui.</p>'}
+        ${income.length ? `<h3 class="sub-title">Outros ganhos</h3><ul class="pend-list">${income.map(row).join('')}</ul>` : ''}
+        <button type="button" class="add-btn" data-act="fin-new" data-kind="income">+ Outro ganho</button>
+      </section>
+      <section class="card pend pend-blue">
+        <div class="row-between"><h2>Despesas</h2>${expenses.length ? `<span class="pill num">${eur(gOut)}</span>` : ''}</div>
+        ${expenses.length ? `<ul class="pend-list">${expenses.map(row).join('')}</ul>` : '<p class="muted">Ainda sem despesas neste mês.</p>'}
+        <button type="button" class="btn full" data-act="fin-new" data-kind="expense">+ Despesa</button>
+      </section>
+      <p class="muted lib-hint">Toca numa despesa ou num ganho para o alterar ou apagar. Estes dados ficam só neste telemóvel.</p>`;
+  }
+
+  function finEdit(f, kind) {
+    kind = f ? f.kind : kind;
+    const isExp = kind === 'expense';
+    const today = DB.todayKey(), defDate = month === today.slice(0, 7) ? today : month + '-01';
+    const sh = ui.sheet(`
+      <h2 class="sheet-title">${f ? 'Editar' : 'Nova'} ${isExp ? 'despesa' : 'entrada de ganho'}</h2>
+      <form id="fin-form" novalidate>
+        <label class="lbl"><span>${isExp ? 'O que foi' : 'De onde veio'}</span>
+          <input class="field" id="fin-desc" autocomplete="off" placeholder="${isExp ? 'ex.: Renda do consultório' : 'ex.: Workshop'}" value="${f ? esc(f.desc || '') : ''}"></label>
+        <div class="grid2 tight">
+          <label class="lbl"><span>Valor (€)</span><input class="field" id="fin-amount" inputmode="decimal" autocomplete="off" value="${f ? money(f.amount) : ''}"></label>
+          <label class="lbl"><span>Data</span><input class="field" type="date" id="fin-date" value="${esc(f ? f.date : defDate)}"></label>
+        </div>
+        ${isExp ? `<label class="lbl"><span>Tipo</span><select class="field" id="fin-cat">
+          <option value="">—</option>${CATS.map(c => `<option ${f && f.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>` : ''}
+        <p class="error" id="fin-err" hidden></p>
+        <div class="sheet-actions">
+          ${f ? '<button type="button" class="btn danger-ghost" id="fin-del">Apagar</button>' : '<button type="button" class="btn ghost" data-close>Cancelar</button>'}
+          <button type="submit" class="btn">Guardar</button>
+        </div>
+      </form>`);
+    const $ = q => sh.el.querySelector(q);
+    if (!f) setTimeout(() => $('#fin-desc').focus(), 250);
+    if (f) $('#fin-del').addEventListener('click', async () => { await store.remove('finance', f.id); sh.close(); rerender(); });
+    $('#fin-form').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const err = t => { $('#fin-err').textContent = t; $('#fin-err').hidden = false; };
+      const desc = $('#fin-desc').value.trim(), amount = calc.parse($('#fin-amount').value), date = $('#fin-date').value;
+      if (!(amount > 0)) return err('Indica o valor (ex.: 25 ou 12,90).');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return err('Escolhe a data.');
+      await store.save('finance', { ...(f || {}), kind, desc, amount, date, cat: isExp ? $('#fin-cat').value : '' });
+      month = date.slice(0, 7);
+      sh.close(); rerender();
+    });
   }
 
   return { render, todaySummary, eur };

@@ -9,6 +9,7 @@
 
   const TABS = {
     hoje: { title: 'Hoje', render: renderToday },
+    tarefas: { title: 'Tarefas', render: () => DB.todos.render(view) },
     alimentacao: { title: 'Alimentação', render: () => DB.food.render(view) },
     treino: { title: 'Treino', render: () => DB.training.render(view) },
     habitos: { title: 'Hábitos', render: () => DB.habits.render(view) },
@@ -52,6 +53,8 @@
         ${bar(t.protein, goals.protein)}
         <p class="muted">${proteinLeft > 0 ? `Faltam <b class="num">${n0(proteinLeft)} g</b> para o objetivo` : 'Objetivo atingido'}</p>
       </section>
+
+      ${await DB.todos.todayCardHTML()}
 
       ${st.whoop ? `<a class="card tap whoop-mini" href="#habitos" data-open="passos" aria-label="Sono e atividade (WHOOP)">
         <div class="row-between"><h2>Sono</h2><span class="num muted"><b>${DB.whoop.hm(st.whoop.sleepMin || 0)}</b> / ${n1(settings.sleepGoalH || 7)} h</span></div>
@@ -116,6 +119,7 @@
         </div>
       </section>
     `;
+    DB.todos.bindToday(view, renderToday);
   }
 
   /* ---------- ECRÃS AINDA POR DESENVOLVER ---------- */
@@ -154,6 +158,6 @@
     .then(changed => { if (changed && ['', '#hoje', '#habitos', '#treino'].includes(location.hash)) route(); });
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
+    try { navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {}); } catch (e) {}
   }
 })();

@@ -85,7 +85,19 @@
 - Separador "Work" com vista diária e semanal; cada consulta tem data, hora, pessoa e valor.
 - Tocar numa consulta marca-a como realizada: fica rosa bebé e mostra o valor ganho.
 - Por baixo de cada nome, três tarefas: confirmar horário, pago e "Nota de consulta a enviar".
-- Vista "Pendentes": horários por confirmar (próximas 2 semanas), por pagar (consultas confirmadas ou realizadas, com o total em dívida) e notas por enviar.
+- Vista "Pendentes": horários por confirmar (próximas 2 semanas), por pagar (consultas confirmadas ou realizadas, com o total em dívida) e todas as notas por enviar (consultas realizadas ou já passadas, sem limite de datas).
 - Resumo do dia/semana: ganho, previsto, realizadas e notas por enviar.
+- Notas por enviar sem consulta na agenda: em Pendentes → "+ Acrescentar nomes" (um nome por linha ou tocar nos pacientes); não contam na agenda nem nos totais.
+- Consulta remarcada já paga: opção "Já pagou" em vez do valor (não conta como ganho nem como dívida; repetições seguintes têm o valor normal).
+- Ao escrever o nome numa consulta, aparecem os pacientes que começam assim e o valor preenche-se sozinho (pode alterar-se). Pessoa nova com valor entra na lista.
 - Lista de pacientes com o valor por consulta (colar lista ou acrescentar um a um); nomes repetidos mostram o valor.
 - Os dados de pacientes e consultas ficam só no telemóvel (e na cópia de segurança); nunca no repositório, que é público.
+
+## Tarefas (pedido novo, dez. 2026)
+- Espaço de tarefas (to-do) com lembretes em três categorias: Pessoal, PhD e Work.
+- Cada tarefa pode ter dia, hora e nota; as atrasadas aparecem primeiro e a vermelho.
+- Cada tarefa concluída faz nascer uma flor da cor da categoria (Pessoal rosa, PhD azul, Work vermelho beterraba).
+- As flores das tarefas entram no mesmo jardim dos desafios.
+- Desmarcar ou eliminar uma tarefa feita retira a flor.
+- As tarefas de hoje e atrasadas aparecem no ecrã Hoje; o ecrã completo abre a partir daí (sem novo separador em baixo).
+- Contas (Work): saldo do mês = ganhos (consultas realizadas, por paciente, + outros ganhos à mão) − despesas (cada gasto, com tipo opcional). Coleção "finance", só no telemóvel.
