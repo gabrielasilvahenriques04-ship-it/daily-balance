@@ -73,6 +73,11 @@ DB.agenda = (function () {
           : `<span class="plan-ico">${svg(k.icon)}</span>`}</li>`;
   }
 
+  /* Evento do Calendário do iPhone (duração pela hora de fim; sem fim, 30 min; consultas 50 min) */
+  const mins = (a, b) => { if (!a || !b) return 0; const [h1, m1] = a.split(':').map(Number), [h2, m2] = b.split(':').map(Number); return (h2 * 60 + m2) - (h1 * 60 + m1); };
+  const calEvent = (it, date) => ({ uid: (it.appt ? 'consulta-' : 'plano-') + it.id, title: it.title, date: it.date || date,
+    time: it.time || null, minutes: it.appt ? 50 : (mins(it.time, it.endTime) > 0 ? mins(it.time, it.endTime) : 30) });
+
   async function cardHTML(date, title, icon) {
     const list = await dayItems(date);
     const d = DB.keyToDate(date).toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -82,7 +87,8 @@ DB.agenda = (function () {
         <div class="row-between"><div class="dash-tile-head">${icon}<div><h2>${esc(title)}</h2><p class="muted plan-date">${esc(d)}</p></div></div>
           ${list.length ? `<span class="pill num">${done}/${list.length}</span>` : ''}</div>
         ${list.length ? `<ul class="plan-list">${list.map(rowHTML).join('')}</ul>` : `<p class="muted">Nada planeado${title === 'Amanhã' ? ' para amanhã' : ''}.</p>`}
-        <button type="button" class="add-btn" data-act="plan-new" data-date="${esc(date)}">+ Acrescentar</button>
+        <div class="row-between plan-foot"><button type="button" class="add-btn" data-act="plan-new" data-date="${esc(date)}">+ Acrescentar</button>
+          ${list.length ? `<button type="button" class="link-btn" data-act="plan-cal" data-date="${esc(date)}">Pôr no Calendário</button>` : ''}</div>
       </section>`;
   }
 
@@ -122,6 +128,7 @@ DB.agenda = (function () {
           <label class="btn ghost plan-photo-btn"><input type="file" accept="image/*" id="pl-file" hidden><span id="pl-file-lbl">Tirar ou escolher foto</span></label>
           <button type="button" class="link-btn" id="pl-nophoto" hidden>Tirar a foto</button>
         </div>
+        ${it ? '<button type="button" class="btn ghost full cal-btn" id="pl-cal">Adicionar ao Calendário</button>' : ''}
         <p class="error" id="pl-err" hidden></p>
         <div class="sheet-actions">
           ${it ? '<button type="button" class="btn danger-ghost" id="pl-del">Apagar</button>' : '<button type="button" class="btn ghost" data-close>Cancelar</button>'}
@@ -174,6 +181,8 @@ DB.agenda = (function () {
       showPhoto();
     });
     $('#pl-nophoto').addEventListener('click', () => { photo = null; showPhoto(); });
+    if (it && $('#pl-cal')) $('#pl-cal').addEventListener('click', () => DB.cal.open([calEvent({ ...it,
+      title: $('#pl-title').value.trim() || it.title, date: $('#pl-date').value || it.date, time: $('#pl-time').value, endTime: $('#pl-end').value })], 'plano'));
     if (it) $('#pl-del').addEventListener('click', async () => { await store.remove(COL, it.id); sh.close(); rerender(); });
     $('#pl-form').addEventListener('submit', async ev => {
       ev.preventDefault();
@@ -189,6 +198,7 @@ DB.agenda = (function () {
     el.querySelectorAll('.plan-card').forEach(card => card.addEventListener('click', async e => {
       const t = e.target.closest('[data-act]'); if (!t) return;
       if (t.dataset.act === 'plan-new') return edit(null, t.dataset.date, rerender);
+      if (t.dataset.act === 'plan-cal') return DB.cal.open((await dayItems(t.dataset.date)).map(i => calEvent(i, t.dataset.date)), 'plano');
       const it = await store.get(COL, t.dataset.id); if (!it) return;
       if (t.dataset.act === 'plan-toggle') { await store.save(COL, { ...it, done: !it.done }); return rerender(); }
       if (t.dataset.act === 'plan-edit') return edit(it, it.date, rerender);

@@ -111,6 +111,7 @@ DB.todos = (function () {
       <div class="seg seg4" role="group" aria-label="Categorias">${seg}</div>
       ${DB.persistent ? '' : '<p class="demo-note">Pré-visualização: os dados não ficam guardados depois de fechar.</p>'}
 
+      ${await weekCalBtn()}
       <form class="card todo-add" id="t-add" novalidate>
         <label class="sr" for="t-title">Nova tarefa</label>
         <div class="todo-add-row">
@@ -225,6 +226,7 @@ DB.todos = (function () {
           <label class="lbl"><span>Hora</span><input class="field" type="time" id="e-time" value="${esc(t.time || '')}"></label>
         </div>
         <label class="lbl"><span>Nota</span><textarea class="field" id="e-note" rows="3">${esc(t.note || '')}</textarea></label>
+        ${t.due ? '<button type="button" class="btn ghost full cal-btn" id="e-cal">Adicionar ao Calendário</button>' : ''}
         ${t.doneAt ? `<p class="muted">Feita ${esc(ui.shortDate(t.doneDate))}. Eliminar esta tarefa tira a flor dela do jardim.</p>` : ''}
         <p class="error" id="e-err" hidden></p>
         <div class="sheet-actions">
@@ -246,10 +248,23 @@ DB.todos = (function () {
         due, time: due ? ($('#e-time').value || null) : null, note: $('#e-note').value.trim() });
       sh.close(); after();
     });
+    // usa o que está no formulário (mesmo antes de guardar)
+    if (t.due) $('#e-cal').addEventListener('click', () => {
+      const due = $('#e-date').value || t.due;
+      DB.cal.open([{ uid: 'tarefa-' + t.id, title: $('#e-title').value.trim() || t.title, date: due,
+        time: $('#e-time').value || null, minutes: 30, note: $('#e-note').value.trim() }], 'tarefa');
+    });
     $('#e-del').addEventListener('click', async () => {
       const msg = t.doneAt ? 'A tarefa e a flor dela saem do jardim.' : 'A tarefa sai da lista.';
       if (await ui.confirm('Eliminar tarefa?', msg)) { await store.remove(COL, t.id); after(); }
     });
+  }
+
+  /* Tarefas com data nos próximos 7 dias → Calendário do iPhone, de uma vez */
+  const calEvent = t => ({ uid: 'tarefa-' + t.id, title: t.title, date: t.due, time: t.time || null, minutes: 30, note: t.note || '' });
+  async function weekCalBtn() {
+    const d = today(), n = (await all()).filter(t => !t.doneAt && t.due && t.due >= d && t.due <= DB.shiftKey(d, 6)).length;
+    return n ? `<button type="button" class="btn ghost full cal-btn" data-act="todo-cal-week">Pôr as tarefas da semana no Calendário (${n})</button>` : '';
   }
 
   async function onClick(e) {
@@ -260,6 +275,7 @@ DB.todos = (function () {
     switch (t.dataset.act) {
       case 'todo-toggle': await toggle(t.dataset.id); return rerender();
       case 'todo-edit': return edit(t.dataset.id, rerender);
+      case 'todo-cal-week': { const d = today(); return DB.cal.open((await all()).filter(t => !t.doneAt && t.due && t.due >= d && t.due <= DB.shiftKey(d, 6)).map(calEvent), 'tarefas'); }
       case 'todo-showdone': showDone = !showDone; return rerender();
     }
   }

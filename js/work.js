@@ -100,6 +100,11 @@ DB.work = (function () {
       <span class="tick sm ${a[field] ? 'on' : ''}" aria-hidden="true"></span><span>${a[field] ? on : off}</span>
     </button>`;
 
+  /* Calendário do iPhone: a consulta vira um evento (50 min) com o mesmo identificador,
+     para que voltar a adicioná-la atualize o evento em vez de o duplicar */
+  const CAL_ICO = '<svg class="cal-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4M12 13v5M9.5 15.5h5"/></svg>';
+  const calEvent = a => ({ uid: 'consulta-' + a.id, title: `Consulta · ${a.client}`, date: a.date, time: a.time || null, minutes: 50 });
+
   function apptHTML(a) {
     return `
       <li class="appt${a.done ? ' done' : ''}">
@@ -115,7 +120,10 @@ DB.work = (function () {
             ${a.prepaid ? '' : task(a, 'paid', 'Pago', 'Por pagar')}
             ${task(a, 'noteSent', 'Nota de consulta enviada', 'Nota de consulta a enviar')}
           </div>
-          <button type="button" class="link-btn" data-act="edit" data-id="${esc(a.id)}">Editar</button>
+          <div class="appt-links">
+            <button type="button" class="link-btn" data-act="cal" data-id="${esc(a.id)}" aria-label="Adicionar ao Calendário">${CAL_ICO}</button>
+            <button type="button" class="link-btn" data-act="edit" data-id="${esc(a.id)}">Editar</button>
+          </div>
         </div>
       </li>`;
   }
@@ -162,6 +170,7 @@ DB.work = (function () {
       ${nav(title, `${fmt(ws)} – ${fmt(we)}`)}
       ${ws !== weekStart(today) ? '<button type="button" class="link-btn" data-act="today">Voltar a esta semana</button>' : ''}
       ${summaryHTML(totals(list), 'na semana')}
+      ${list.length ? `<button type="button" class="btn ghost full cal-btn" data-act="cal-week" data-from="${ws}" data-to="${we}">${CAL_ICO} Pôr a semana no Calendário</button>` : ''}
       ${days.join('')}`;
   }
 
@@ -217,6 +226,8 @@ DB.work = (function () {
     if (act === 'fin-edit') return finEdit(await store.get('finance', id));
     if (act === 'new') return edit(null, b.dataset.date || (mode === 'dia' ? date : null));
     if (act === 'edit') return edit(await store.get(COL, id));
+    if (act === 'cal') { const a = await store.get(COL, id); return a && DB.cal.open([calEvent(a)], 'consulta'); }
+    if (act === 'cal-week') return DB.cal.open((await inRange(b.dataset.from, b.dataset.to)).map(calEvent), 'semana');
     if (act === 'toggle' || act === 'flag') {
       const a = await store.get(COL, id);
       if (!a) return;

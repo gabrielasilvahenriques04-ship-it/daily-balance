@@ -156,3 +156,4 @@
 - Páginas lidas = startPage + soma dos registos de leitura desse livro (os mesmos registos do objetivo diário). Faltam = total − lidas.
 - Registar: "Li hoje X páginas" ou "Estou na página X". Ao chegar ao fim, o livro vai para a Estante.
 - Coleção "books" ganhou totalPages, startPage, cover, status e finishedOn (sem mudar a versão da base de dados). SW db-v1.15.0.
+- Calendário do iPhone (dez. 2026): botões "Adicionar ao Calendário" (consulta, tarefa, item do plano) e "Pôr a semana/o dia no Calendário". A app cria um ficheiro .ics no telemóvel (nada vai para servidores); o iPhone pergunta se quer adicionar. Consultas com 50 min; tarefas 30 min. Não há sincronização automática (exigiria servidor).
