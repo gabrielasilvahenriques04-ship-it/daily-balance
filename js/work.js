@@ -30,7 +30,7 @@ DB.work = (function () {
 
   async function inRange(from, to) {
     const all = await store.all(COL);
-    return all.filter(a => a.date >= from && a.date <= to).sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b));
+    return all.filter(a => !a.noteOnly && a.date >= from && a.date <= to).sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b));
   }
 
   /* Nota de consulta por enviar: consultas realizadas ou cujo dia já chegou, sem nota enviada */
@@ -172,9 +172,11 @@ DB.work = (function () {
     const today = DB.todayKey(), all = await store.all(COL);
     const sort = l => l.sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b));
     const when = a => `${ui.shortDate(a.date)}${a.time ? ' · ' + a.time : ''}`;
-    const toConfirm = sort(all.filter(a => !a.confirmed && !a.done && a.date >= today && a.date <= DB.shiftKey(today, 13)));
-    const toPay = sort(all.filter(a => !a.paid && (a.done || a.confirmed)));
-    const notes = sort(all.filter(needsNote));
+    const appts = all.filter(a => !a.noteOnly);
+    const toConfirm = sort(appts.filter(a => !a.confirmed && !a.done && a.date >= today && a.date <= DB.shiftKey(today, 13)));
+    const toPay = sort(appts.filter(a => !a.paid && (a.done || a.confirmed)));
+    // inclui as notas acrescentadas à mão (consultas que não estão na agenda)
+    const notes = sort(all.filter(a => a.noteOnly ? !a.noteSent : needsNote(a)));
     const owed = toPay.reduce((s, a) => s + (a.price || 0), 0);
     const row = (a, field, extra = '') => `<li>
         <button type="button" class="pend-row" data-act="flag" data-field="${field}" data-id="${esc(a.id)}" aria-pressed="false">
@@ -192,7 +194,8 @@ DB.work = (function () {
       <p class="muted lib-hint">Toca no círculo quando estiver tratado: a pessoa sai desta lista.</p>
       ${block('Confirmar horário', `${toConfirm.length}`, toConfirm, 'confirmed', 'Ninguém por confirmar nas próximas 2 semanas.', 'pend-blue')}
       ${block('Por pagar', eur(owed), toPay, 'paid', 'Tudo pago.', 'pend-pink')}
-      ${block('Notas de consulta a enviar', `${notes.length}`, notes, 'noteSent', 'Todas as notas enviadas.', '')}`;
+      ${block('Notas de consulta a enviar', `${notes.length}`, notes, 'noteSent', 'Não tens notas por enviar.', '').replace('</section>',
+        '<button type="button" class="add-btn" data-act="add-notes">+ Acrescentar nomes</button><p class="muted small-note">Para consultas que não estão na agenda (por exemplo, de antes de usares a app).</p></section>')}`;
   }
 
   /* ---------- Ações ---------- */
@@ -205,6 +208,7 @@ DB.work = (function () {
     if (act === 'today') { date = DB.todayKey(); return rerender(); }
     if (act === 'open-day') { date = b.dataset.date; mode = 'dia'; return rerender(); }
     if (act === 'clients') return clientsSheet();
+    if (act === 'add-notes') return addNotes();
     if (act === 'new') return edit(null, b.dataset.date || (mode === 'dia' ? date : null));
     if (act === 'edit') return edit(await store.get(COL, id));
     if (act === 'toggle' || act === 'flag') {
@@ -216,6 +220,42 @@ DB.work = (function () {
       await store.save(COL, a);
       return rerender();
     }
+  }
+
+  /* Notas por enviar sem consulta na agenda: um nome por linha */
+  async function addNotes() {
+    const clients = await allClients();
+    const sh = ui.sheet(`
+      <h2 class="sheet-title">Notas por enviar</h2>
+      <p class="muted">Escreve um nome por linha. Aparecem em Pendentes até tocares no círculo.</p>
+      <form id="nt-form" novalidate>
+        <textarea class="field area" id="nt-names" rows="6" autocomplete="off" placeholder="Um nome por linha"></textarea>
+        <div class="ap-picks" id="nt-picks">${clients.slice(0, 60).map(c => `<button type="button" class="chip" data-name="${esc(c.name)}">${esc(c.name)}</button>`).join('')}</div>
+        <label class="lbl"><span>Data da consulta</span><input class="field" type="date" id="nt-date" value="${DB.todayKey()}"></label>
+        <p class="error" id="nt-err" hidden></p>
+        <div class="sheet-actions"><button type="button" class="btn ghost" data-close>Cancelar</button><button type="submit" class="btn">Guardar</button></div>
+      </form>`);
+    const $ = q => sh.el.querySelector(q);
+    // tocar num paciente acrescenta-o à lista
+    $('#nt-picks').addEventListener('click', e => {
+      const b = e.target.closest('[data-name]');
+      if (!b) return;
+      const t = $('#nt-names'), lines = t.value.split('\n').map(l => l.trim()).filter(Boolean);
+      if (!lines.some(l => norm(l) === norm(b.dataset.name))) lines.push(b.dataset.name);
+      t.value = lines.join('\n'); b.classList.add('on');
+    });
+    $('#nt-form').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const names = $('#nt-names').value.split('\n').map(l => l.trim().replace(/\s+/g, ' ')).filter(Boolean);
+      const d = $('#nt-date').value || DB.todayKey();
+      if (!names.length) { $('#nt-err').textContent = 'Escreve pelo menos um nome.'; $('#nt-err').hidden = false; return; }
+      for (const n of names) {
+        const m = clients.filter(c => norm(c.name) === norm(n));
+        await store.save(COL, { noteOnly: true, client: m.length === 1 ? m[0].name : n, clientId: m.length === 1 ? m[0].id : null,
+          date: d, time: '', price: 0, done: true, paid: true, confirmed: true, noteSent: false });
+      }
+      sh.close(); rerender();
+    });
   }
 
   /* ---------- PACIENTES (nome + valor por consulta) ---------- */
