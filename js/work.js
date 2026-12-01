@@ -39,9 +39,13 @@ DB.work = (function () {
 
   const totals = list => {
     const done = list.filter(a => a.done);
+    // ganho: consultas realizadas ou já pagas (carregar em "Pago" também conta)
+    const got = list.filter(a => a.done || a.paid);
     return {
       n: list.length, done: done.length,
-      earned: done.reduce((s, a) => s + (a.price || 0), 0),
+      earned: got.reduce((s, a) => s + (a.price || 0), 0),
+      paidN: list.filter(a => a.paid && !a.prepaid).length,
+      payable: list.filter(a => !a.prepaid).length,
       expected: list.reduce((s, a) => s + (a.price || 0), 0),
       notes: list.filter(needsNote).length,
       unconfirmed: list.filter(a => !a.confirmed && !a.done).length,
@@ -90,7 +94,7 @@ DB.work = (function () {
         <dl class="work-kpis">
           <div><dt>Realizadas</dt><dd class="num">${t.done} / ${t.n}</dd></div>
           <div><dt>Por confirmar</dt><dd class="num">${t.unconfirmed}</dd></div>
-          <div><dt>Por pagar</dt><dd class="num">${t.unpaid}</dd></div>
+          <div><dt>Pagas</dt><dd class="num">${t.paidN} / ${t.payable}</dd></div>
           <div><dt>Notas a enviar</dt><dd class="num">${t.notes}</dd></div>
         </dl>
       </section>`;
@@ -114,12 +118,12 @@ DB.work = (function () {
           <span class="appt-time num">${esc(a.time || '--:--')}</span>
           <span class="appt-name"><b>${esc(a.client)}</b>
             <span class="muted">${a.done ? 'Realizada' : 'Toca quando acontecer'}</span></span>
-          <span class="appt-val num">${a.prepaid ? '<span class="prepaid">Já pagou</span>' : a.done ? '+' + eur(a.price) : eur(a.price)}</span>
+          <span class="appt-val num">${a.prepaid ? '<span class="prepaid">Já pagou</span>' : a.done || a.paid ? '+' + eur(a.price) : eur(a.price)}</span>
         </button>
         <div class="appt-foot">
           <div class="appt-tasks">
             ${task(a, 'confirmed', 'Horário confirmado', 'Confirmar horário')}
-            ${a.prepaid ? '' : task(a, 'paid', 'Pago', 'Por pagar')}
+            ${a.prepaid ? '' : task(a, 'paid', 'Pago', 'Pago')}
             ${task(a, 'noteSent', 'Nota de consulta enviada', 'Nota de consulta a enviar')}
           </div>
           <div class="appt-links">
@@ -600,7 +604,7 @@ DB.work = (function () {
             <span class="num">${pl(r.n, 'consulta', 'consultas')}</span>
             <button type="button" data-act="pt-n" data-k="${esc(r.k)}" data-d="1" aria-label="Mais uma consulta">+</button>
           </span>
-          ${r.n && !(r.split > 0) ? `<button type="button" class="chip pt-paid" data-act="pt-paid" data-k="${esc(r.k)}" aria-pressed="${r.paid}">${r.paid ? '✓ Pago' : 'Por pagar'}</button>` : ''}
+          ${r.n && !(r.split > 0) ? `<button type="button" class="chip pt-paid" data-act="pt-paid" data-k="${esc(r.k)}" aria-pressed="${r.paid}">${r.paid ? '✓ Pago' : 'Pago'}</button>` : ''}
           <button type="button" class="chip pt-book${r.book ? '' : ' empty'}" data-act="pt-book" data-k="${esc(r.k)}">${esc(r.book || 'Marcado?')}</button>
           ${r.n && !(r.split > 0) ? `<button type="button" class="chip pt-inv" data-act="pt-inv" data-k="${esc(r.k)}" aria-pressed="${r.inv}">${r.inv ? '✓ Fatura' : 'Fatura-recibo'}</button>` : ''}
         </div>
