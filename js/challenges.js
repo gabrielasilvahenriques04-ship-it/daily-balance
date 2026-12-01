@@ -28,6 +28,8 @@ DB.challenges = (function () {
     if (g.protein) out.push({ label: 'Proteína', done: item('protein').done });
     if (g.water) out.push({ label: 'Água', done: item('water').done });
     if (g.steps) out.push({ label: 'Passos', done: item('steps').done });
+    if (g.sleep) out.push({ label: 'Sono', done: !!item('sleep') && item('sleep').done });
+    if (g.strain) out.push({ label: 'Atividade', done: !!item('strain') && item('strain').done });
     if (g.reading) out.push({ label: 'Leitura', done: st.reading.met });
     if (g.training && g.trainingDays.includes(H().isoDay(key))) out.push({ label: 'Treino', done: st.workouts.length > 0 });
     (g.habits || []).forEach(id => {
@@ -173,6 +175,8 @@ DB.challenges = (function () {
         <fieldset class="opts"><legend>Objetivos que contam</legend>
           <label class="check"><input type="checkbox" data-g="protein"> Proteína (${n0(settings.nutrition.protein)} g)</label>
           <label class="check"><input type="checkbox" data-g="water"> Água (${n0(settings.waterMl)} ml)</label>
+          <label class="check"><input type="checkbox" data-g="sleep" ${settings.whoopSince ? '' : 'disabled'}> Sono (${n0(settings.sleepGoalH || 7)} h, WHOOP)${settings.whoopSince ? '' : ' <span class="muted">· liga primeiro a WHOOP</span>'}</label>
+          <label class="check"><input type="checkbox" data-g="strain" ${settings.whoopSince ? '' : 'disabled'}> Nível de atividade (strain ${n0(settings.strainGoal || 10)}, WHOOP)</label>
           <label class="check"><input type="checkbox" data-g="steps"> Passos (${n0(settings.stepsGoal || 10000)})</label>
           <label class="check"><input type="checkbox" data-g="reading" ${books.length ? '' : 'disabled'}> Leitura (objetivo do livro)${books.length ? '' : ' <span class="muted">· regista primeiro um livro</span>'}</label>
           <label class="check"><input type="checkbox" data-g="training"> Treino</label>
@@ -194,13 +198,13 @@ DB.challenges = (function () {
       ev.preventDefault();
       const fail = m => { $('#c-err').textContent = m; $('#c-err').hidden = false; };
       const g = k => $(`[data-g=${k}]`).checked;
-      const goals = { protein: g('protein'), water: g('water'), steps: g('steps'), reading: g('reading'), training: g('training'),
+      const goals = { protein: g('protein'), water: g('water'), steps: g('steps'), sleep: g('sleep'), strain: g('strain'), reading: g('reading'), training: g('training'),
         trainingDays: [...sh.el.querySelectorAll('[data-tday][aria-pressed=true]')].map(b => Number(b.dataset.tday)),
         habits: [...sh.el.querySelectorAll('[data-h]:checked')].map(i => i.dataset.h) };
       const name = $('#c-name').value.trim();
       if (!name) return fail('Indica o nome do desafio.');
       if (goals.training && !goals.trainingDays.length) return fail('Escolhe os dias da semana em que o treino é obrigatório.');
-      if (!goals.protein && !goals.water && !goals.steps && !goals.reading && !goals.training && !goals.habits.length) return fail('Escolhe pelo menos um objetivo.');
+      if (!goals.protein && !goals.water && !goals.steps && !goals.sleep && !goals.strain && !goals.reading && !goals.training && !goals.habits.length) return fail('Escolhe pelo menos um objetivo.');
       const startDate = sh.el.querySelector('[data-start][aria-pressed=true]').dataset.start;
       await store.save('challenges', { name, startDate, goals, endedOn: null });
       sh.close(); rerender();
@@ -215,7 +219,7 @@ DB.challenges = (function () {
     const habits = await store.all('habits');
     const g = ch.goals;
     const goals = [
-      g.protein && 'Proteína', g.water && 'Água', g.steps && 'Passos', g.reading && 'Leitura',
+      g.protein && 'Proteína', g.water && 'Água', g.steps && 'Passos', g.sleep && 'Sono', g.strain && 'Nível de atividade', g.reading && 'Leitura',
       g.training && `Treino · ${H().daysText(g.trainingDays)}`,
       ...(g.habits || []).map(hid => { const h = habits.find(x => x.id === hid); return h ? `${h.name} · ${H().daysText(h.days)}` : null; }),
     ].filter(Boolean);

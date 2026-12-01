@@ -17,6 +17,10 @@ daily-balance/
 ├── js/seed-plans.js      Os planos de treino iniciais (carregados uma vez por dispositivo)
 ├── js/challenges.js      Desafios de 30 dias e jardim (flores, flores murchas, flor especial)
 ├── js/stats.js           Estatísticas (semana/mês), calendário, cópia de segurança, restauro e CSV
+├── js/whoop.js           Ligação à WHOOP: sono, strain, passos e treinos (sincronização)
+├── js/whoop-config.js    Endereço do servidor da WHOOP na Cloudflare
+├── servidor-whoop/       Código do pequeno servidor (Cloudflare Worker) que liga à WHOOP
+├── privacidade.html      Política de privacidade (pedida pela WHOOP)
 ├── js/training.js        Treino: sessões, planos, biblioteca de exercícios com histórico, evolução de cargas e volume
 ├── js/app.js             Navegação entre separadores e ecrã "Hoje"
 ├── icons/                Ícones para iPhone e Android

@@ -1,9 +1,9 @@
 /* Service worker: guarda os ficheiros da app no telemóvel para que
    abra rapidamente e funcione sem internet. */
-const VERSION = 'db-v1.4.1';
+const VERSION = 'db-v1.5.1';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/styles.css',
-  './js/storage.js', './js/calc.js', './js/seed-plans.js', './js/ui.js', './js/food.js', './js/kitchen.js', './js/training.js', './js/habits.js', './js/challenges.js', './js/stats.js', './js/app.js',
+  './js/storage.js', './js/calc.js', './js/seed-plans.js', './js/ui.js', './js/food.js', './js/kitchen.js', './js/training.js', './js/habits.js', './js/challenges.js', './js/stats.js', './js/whoop-config.js', './js/whoop.js', './js/app.js',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'
 ];
 
@@ -21,6 +21,9 @@ self.addEventListener('activate', e => {
    sem internet, usa a cópia guardada no telemóvel. */
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
+  // Só os ficheiros da própria app e as letras; dados de outros servidores (WHOOP) nunca ficam guardados
+  const u = new URL(e.request.url);
+  if (u.origin !== self.location.origin && !/fonts\.(googleapis|gstatic)\.com$/.test(u.hostname)) return;
   e.respondWith(
     fetch(e.request).then(res => {
       if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(e.request, copy)).catch(() => {}); }

@@ -73,3 +73,10 @@
 - Receitas importadas têm macros fixos por dose (os do livro), ingredientes em texto e preparação.
   Registar no diário usa doses; "Pôr na lista de compras" junta os ingredientes como itens livres
   (sem títulos, opcionais nem temperos "a gosto").
+
+## WHOOP (dez. 2026)
+- Ligação automática através de um pequeno servidor na Cloudflare (servidor-whoop/worker.js), que não guarda dados.
+- Lê: sono (horas dormidas, sem sestas), strain diário ("nível de atividade"), passos (se a WHOOP os enviar) e treinos.
+- Objetivos: sono 7 h e strain 10 (alteráveis); contam no indicador, calendário e desafios a partir do dia em que se liga.
+- Treinos: juntam-se à sessão registada nesse dia (acrescentam duração e strain); sem sessão nesse dia, é criada uma.
+- O acesso à WHOOP não entra na cópia de segurança.

@@ -35,16 +35,19 @@ DB.training = (function () {
 
   /* Tipos de atividade. Musculação tem exercícios e séries; as outras registam a duração. */
   const ACTIVITIES = [['musculacao', 'Musculação'], ['pilates', 'Pilates'], ['hot-pilates', 'Hot pilates'], ['yoga', 'Yoga'],
-    ['natacao', 'Natação'], ['box', 'Box'], ['hyrox', 'Hyrox'], ['cycling', 'Cycling']];
+    ['natacao', 'Natação'], ['box', 'Box'], ['hyrox', 'Hyrox'], ['cycling', 'Cycling'], ['outra', 'Outra atividade']];
   const actOf = w => w.activity || 'musculacao';
   const actLabel = a => (ACTIVITIES.find(x => x[0] === a) || ACTIVITIES[0])[1];
   const isStrength = w => actOf(w) === 'musculacao';
+
+  const whoopLine = w => (w.whoop ? `<p class="whoop-tag">WHOOP · strain <b class="num">${w.whoop.strain == null ? '—' : n1(w.whoop.strain)}</b>${w.whoop.sport ? ' · ' + esc(w.whoop.sport) : ''}</p>` : '');
 
   /* Cartão-resumo de uma sessão (usado também no ecrã Hoje) */
   function sessionCard(w, { tappable = true } = {}) {
     const inner = !isStrength(w) ? `
       <div class="row-between"><p class="workout-name">${esc(w.name)}</p>${w.name !== actLabel(actOf(w)) ? `<span class="pill">${esc(actLabel(actOf(w)))}</span>` : ''}</div>
-      <dl class="stats one"><div><dt>Duração</dt><dd class="num">${w.durationMin ? n0(w.durationMin) + ' min' : '—'}</dd></div></dl>` : `
+      <dl class="stats one"><div><dt>Duração</dt><dd class="num">${w.durationMin ? n0(w.durationMin) + ' min' : '—'}</dd></div></dl>
+      ${whoopLine(w)}` : `
       <p class="workout-name">${esc(w.name)}</p>
       <dl class="stats">
         <div><dt>Duração</dt><dd class="num">${w.durationMin ? n0(w.durationMin) + ' min' : '—'}</dd></div>
@@ -52,6 +55,7 @@ DB.training = (function () {
         <div><dt>Séries</dt><dd class="num">${calc.workoutSets(w)}</dd></div>
         <div><dt>Volume</dt><dd class="num">${n0(calc.workoutVolume(w))} kg</dd></div>
       </dl>
+      ${whoopLine(w)}
       ${w.exercises.length ? `<ul class="ex-list">${w.exercises.map(ex =>
         `<li><span>${esc(ex.name)}</span><span class="num muted">${setsText(ex)}</span></li>`).join('')}</ul>` : ''}`;
     return tappable

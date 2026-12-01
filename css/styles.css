@@ -501,3 +501,11 @@ a.card.tap.steps-mini { display: grid; gap: 10px; background: var(--blue-soft); 
 .txt-ing .ing-head { list-style: none; margin: 6px 0 0 -20px; font-weight: 700; }
 .recipe .macro-line small { font-weight: 400; }
 .head-links { display: flex; gap: 14px; white-space: nowrap; }
+/* ===== WHOOP ===== */
+.whoop-card { display: grid; gap: 10px; background: var(--pink-soft); border-color: var(--pink-line); --track: #FFF1F4; }
+.whoop-card .btn.ghost { background: #fff; }
+.whoop-row { display: flex; justify-content: space-between; gap: 10px; font-size: 15px; font-weight: 600; }
+a.card.tap.whoop-mini { display: grid; gap: 10px; background: var(--pink-soft); border-color: var(--pink-line); --track: #FFF1F4; }
+.whoop-mini .bar { height: 10px; }
+.whoop-mini b { color: var(--ink); font-size: 17px; }
+.whoop-tag { font-size: 13px; color: var(--brown); background: var(--pink-soft); border-radius: 10px; padding: 6px 10px; justify-self: start; }
