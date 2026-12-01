@@ -7,6 +7,16 @@
   const { n0, n1, esc, ring, bar } = ui;
   const view = document.getElementById('view');
 
+  /* Cor do fundo (Creme ou Branco): escolha guardada só neste telemóvel */
+  const theme = () => { try { return localStorage.getItem('db-fundo') || 'creme'; } catch (e) { return 'creme'; } };
+  function setTheme(t) {
+    try { localStorage.setItem('db-fundo', t); } catch (e) {}
+    document.documentElement.classList.toggle('bg-branco', t === 'branco');
+    const m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.setAttribute('content', t === 'branco' ? '#FFFFFF' : '#FFF8D5');
+  }
+  setTheme(theme());
+
   const TABS = {
     hoje: { title: 'Hoje', render: renderToday },
     tarefas: { title: 'Tarefas', render: () => DB.todos.render(view) },
@@ -174,7 +184,18 @@
         <ul class="ex-list">${challenges.map(r => `<li><span>${esc(r.ch.name)}</span>
           <span class="num muted">${r.dayToday ? `dia ${r.dayToday} de 30` : 'começa amanhã'}</span></li>`).join('')}</ul>
       </a>` : ''}
+
+      <div class="bg-switch" role="group" aria-label="Cor do fundo">
+        <span class="muted">Fundo</span>
+        <button type="button" data-bg="creme" aria-pressed="${theme() !== 'branco'}">Creme</button>
+        <button type="button" data-bg="branco" aria-pressed="${theme() === 'branco'}">Branco</button>
+      </div>
     `;
+    view.querySelector('.bg-switch').addEventListener('click', e => {
+      const b = e.target.closest('[data-bg]'); if (!b) return;
+      setTheme(b.dataset.bg);
+      view.querySelectorAll('.bg-switch [data-bg]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    });
     DB.todos.bindToday(view, renderToday);
     DB.agenda.bind(view, renderToday);
   }

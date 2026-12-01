@@ -1084,3 +1084,14 @@ a.card.jr-dash { display: grid; gap: 12px; text-decoration: none; color: var(--i
 .cal-btn { gap: 8px; background: #fff; color: var(--brown); }
 .plan-foot { align-items: center; }
 .plan-foot .link-btn { font-size: 14px; }
+
+/* Fundo branco (opção no fim do ecrã Hoje) */
+html.bg-branco { --bg: #FFFFFF; --card: #FFFFFF; --paper: #FFFFFF; --line: #F1E3E8; --track: #F6EEF1; }
+html.bg-branco .tabbar { background: rgba(255,255,255,.94); }
+html.bg-branco .label-kcal, html.bg-branco .stats div, html.bg-branco .net-box, html.bg-branco .budget-calc,
+html.bg-branco .tips li, html.bg-branco .fin-foot div { background: #FBF5F7; }
+html.bg-branco .dash-hero { background: linear-gradient(135deg, var(--pink-soft), #fff 70%); }
+html.bg-branco .habits, html.bg-branco .fin-kpi.bal { color: #FFF8D5; }
+.bg-switch { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 0 0; }
+.bg-switch button { border: 1px solid var(--pink-line); background: var(--card); color: var(--brown); border-radius: 99px; padding: 6px 14px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.bg-switch button[aria-pressed="true"] { background: var(--brown); border-color: var(--brown); color: #FFF8D5; }
