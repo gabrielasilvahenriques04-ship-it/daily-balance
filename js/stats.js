@@ -117,7 +117,7 @@ DB.stats = (function () {
         <p class="muted">${cur.foodDays ? `Médias de ${cur.foodDays} ${cur.foodDays === 1 ? 'dia' : 'dias'} com registo. Proteína atingida em <b class="num">${cur.proteinMet}</b> de ${cur.foodDays}.` : `Sem registos de alimentação nesta ${name}.`}</p>
         ${macroRow('Proteína', 'protein', 'var(--brown)')}
         ${macroRow('Hidratos', 'carbs', 'var(--terra)')}
-        ${macroRow('Gordura', 'fat', 'var(--ink)')}
+        ${macroRow('Gordura', 'fat', 'var(--blue)')}
         <h3 class="sub-title">Energia por dia (kcal)</h3>
         ${ui.columns(cur.rows.map((r, i) => ({ label: label(r.k, i, period), value: r.hasFood ? calc.mainKcal(r.t) : 0,
           cls: r.hasFood && Math.abs(calc.mainKcal(r.t) - kcalGoal) <= kcalGoal * 0.1 ? 'hit' : '' })), v => (period === 7 ? n0(v) : ''), { highlightLast: false })}

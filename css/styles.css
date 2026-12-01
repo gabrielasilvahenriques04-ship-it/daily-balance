@@ -420,3 +420,36 @@ a.card.tap:focus-visible { outline: 2px solid var(--brown); outline-offset: 2px;
 .cols.dense { gap: 2px; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
 .cols.dense .col-bar, .cols.dense .col-bar span { border-radius: 3px; }
 .cols.dense .col-lbl { overflow: visible; font-size: 10px; }
+
+/* ===== Mais cor: Crystal Blue, Beet Red e Sea Pink com mais presença ===== */
+:root { --pink-soft: #F8DFE6; --pink-line: #EFC3CF; --blue-soft: #DDEBF3; --blue-line: #BFD8E6; }
+
+/* Separadores internos: ativo em Beet Red */
+.seg { background: var(--pink-soft); }
+.seg button[aria-pressed="true"] { background: var(--brown); color: var(--bg); box-shadow: none; }
+.seg button { color: var(--brown); }
+
+/* Pastilhas e navegação */
+.pill { background: var(--pink-soft); color: var(--brown); }
+.icon-btn { background: var(--blue-soft); border-color: var(--blue-line); }
+.tabbar a[aria-current="page"] svg { background: var(--pink-soft); border-radius: 10px; padding: 2px 10px; width: 44px; box-sizing: content-box; margin: -2px 0; }
+.tabbar a svg { box-sizing: content-box; padding: 2px 10px; margin: -2px 0; }
+
+/* Cartões com cor */
+.protein { background: var(--pink-soft); border-color: var(--pink-line); --track: #FFF1F4; }
+a.card.tap[data-open="agua"], .water-main { background: var(--blue-soft); border-color: var(--blue-line); --track: #F3F8FB; }
+a.card.tap[data-open="leitura"] { background: var(--pink-soft); border-color: var(--pink-line); --track: #FFF1F4; }
+.water-main .btn.ghost { background: #fff; border-color: var(--blue-line); color: var(--ink); }
+.stats div { background: var(--blue-soft); }
+.habits { background: var(--brown); border-color: var(--brown); }
+.chip.day[aria-pressed="true"] { background: var(--brown); }
+.chip { border-color: var(--pink-line); }
+.btn.ghost { border-color: var(--pink-line); }
+.add-btn { background: var(--pink-soft); }
+
+/* Estatísticas: blocos alternados rosa / azul */
+.kpi:nth-child(odd) { background: var(--pink-soft); border-color: var(--pink-line); }
+.kpi:nth-child(even) { background: var(--blue-soft); border-color: var(--blue-line); }
+
+/* Jardim com céu Crystal Blue */
+.garden { background: linear-gradient(to bottom, var(--blue) 0, var(--blue-soft) 55%, #FDF3CF calc(100% - 14px), #8A5A45 calc(100% - 14px), #6E4030 100%); }

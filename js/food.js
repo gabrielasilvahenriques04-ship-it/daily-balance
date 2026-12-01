@@ -54,7 +54,7 @@ DB.food = (function () {
         <div class="macros">
           ${macro('Proteína', 'protein', 'var(--brown)')}
           ${macro('Hidratos', 'carbs', 'var(--terra)')}
-          ${macro('Gordura', 'fat', 'var(--ink)')}
+          ${macro('Gordura', 'fat', 'var(--blue)')}
         </div>
         ${link ? '<a class="card-link" href="#alimentacao">Abrir diário alimentar</a>' : ''}
       </section>`;
@@ -339,7 +339,7 @@ DB.food = (function () {
         <div class="split" aria-hidden="true">
           <span style="flex:${g.protein * 4};background:var(--brown)"></span>
           <span style="flex:${g.carbs * 4};background:var(--terra)"></span>
-          <span style="flex:${g.fat * 9};background:var(--ink)"></span>
+          <span style="flex:${g.fat * 9};background:var(--blue)"></span>
         </div>
         <p class="muted num">Proteína ${n0(g.protein * 4 / k * 100)}% · Hidratos ${n0(g.carbs * 4 / k * 100)}% · Gordura ${n0(g.fat * 9 / k * 100)}%</p>`;
     };
