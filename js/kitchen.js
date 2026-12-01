@@ -29,6 +29,10 @@ DB.kitchen = (function () {
   const unitPlural = u => (u === 'dose' ? 'doses' : /ão$/.test(u) ? u.replace(/ão$/, 'ões') : /[aeiou]$/.test(u) ? u + 's' : u + 's');
   const unitOf = (r, n) => (n === 1 ? (r.unit || 'dose') : unitPlural(r.unit || 'dose'));
 
+  /* Um ingrediente já está na lista se lá estiver ligado ao mesmo alimento ou com o mesmo nome */
+  const onList = (shopping, i) => shopping.some(s => (i.foodId && s.foodId === i.foodId) || F().norm(s.name) === F().norm(i.name));
+  const findFood = async name => (await store.all('foods')).find(x => F().norm(x.name) === F().norm(name)) || null;
+
   const macros = (items) => calc.total(items.map(i => ({ grams: i.grams, per100: i.per100 })));
   const kcalOf = t => calc.mainKcal(t);
 
@@ -63,10 +67,15 @@ DB.kitchen = (function () {
 
   function suggest(pool, target, n = 3) {
     const cls = pool.map(f => ({ f, k: classify(f) }));
-    const P = cls.filter(x => x.k.p >= 0.4).map(x => x.f);
-    const C = cls.filter(x => x.k.c >= 0.5 && x.k.kcal > 60).map(x => x.f);
-    const Fa = cls.filter(x => x.k.f >= 0.6).map(x => x.f);
-    const V = cls.filter(x => x.k.kcal <= 60 && x.k.c < 0.9).map(x => x.f);
+    // Proteína: ≥ 30 % da energia e ≥ 5 g por 100 g (inclui iogurte grego e leguminosas,
+    // mas não legumes como espinafres). Cada alimento entra numa só função,
+    // para não aparecer duas vezes na mesma opção.
+    // Quando o alimento tem "tipo", é esse que decide (fruta, laticínios e "outros" não entram).
+    const isP = x => x.k.p >= 0.3 && x.f.protein >= 5;
+    const role = x => x.f.tipo ? ({ 'Proteínas': 'P', 'Leguminosas': 'P', 'Hidratos': 'C', 'Gorduras': 'F', 'Legumes': 'V' }[x.f.tipo] || null)
+      : isP(x) ? 'P' : x.k.c >= 0.5 && x.k.kcal > 60 ? 'C' : x.k.f >= 0.6 ? 'F' : x.k.kcal <= 60 && x.k.c < 0.9 ? 'V' : null;
+    const by = r => cls.filter(x => role(x) === r).map(x => x.f);
+    const P = by('P'), C = by('C'), Fa = by('F'), V = by('V');
     if (!P.length) return { error: 'protein' };
     const out = [];
     let vi = 0;
@@ -115,10 +124,17 @@ DB.kitchen = (function () {
   const macroLine = t => `<p class="num macro-line"><b>${n0(kcalOf(t))} kcal</b> · P ${n0(t.protein)} g · H ${n0(t.carbs)} g · G ${n0(t.fat)} g</p>`;
 
   async function recipesHTML(date) {
-    const [foods, recipes] = await Promise.all([store.all('foods'), store.all('recipes')]);
+    const [foods, recipes, shopping] = await Promise.all([store.all('foods'), store.all('recipes'), store.all('shopping')]);
     const pantry = new Set(foods.filter(f => f.inPantry).map(f => f.id));
-    const tg = await mealTarget(date, suggestMeal || 'almoco');
-    if (!suggestMeal || !calc.MEALS.some(m => m.key === suggestMeal)) suggestMeal = tg.empty[0] || 'jantar';
+    const missing = items => items.filter(x => !pantry.has(x.foodId));
+    const allOnList = items => missing(items).every(x => onList(shopping, x));
+    const wantBtn = (items, act, attr) => {
+      const n = missing(items).length;
+      return allOnList(items)
+        ? `<button type="button" class="btn ghost" data-act="k-go-list">Já na lista de compras</button>`
+        : `<button type="button" class="btn" data-act="${act}" ${attr}>Quero fazer · ${n} em falta</button>`;
+    };
+    if (!suggestMeal || !calc.MEALS.some(m => m.key === suggestMeal)) suggestMeal = (await mealTarget(date, 'jantar')).empty[0] || 'jantar';
     const target = await mealTarget(date, suggestMeal);
     const pool = useAll ? foods : foods.filter(f => f.inPantry);
     const res = suggest(pool, target);
@@ -140,7 +156,7 @@ DB.kitchen = (function () {
           ${itemsList(r.items, pantry)}
           ${macroLine(t)}
           <div class="sugg-actions">
-            ${miss ? `<button type="button" class="btn" data-act="k-want-s" data-i="${i}">Quero fazer · ${miss} em falta</button>`
+            ${miss ? wantBtn(r.items, 'k-want-s', `data-i="${i}"`)
               : `<button type="button" class="btn" data-act="k-log-s" data-i="${i}">Registar no diário</button>`}
             <button type="button" class="btn ghost" data-act="k-save-s" data-i="${i}">Guardar receita</button>
           </div>
@@ -162,7 +178,7 @@ DB.kitchen = (function () {
         <button type="button" class="link-btn" data-act="k-new-recipe">+ Nova</button></span></div>
       <input type="file" id="k-import-file" accept=".json,application/json" hidden>
       ${recipes.length > 6 ? recipeFilters(recipes) : ''}
-      ${recipes.length ? filterRecipes(recipes).map(r => (isFixed(r) ? fixedCard(r) : ownCard(r, pantry))).join('')
+      ${recipes.length ? filterRecipes(recipes).map(r => (isFixed(r) ? fixedCard(r) : ownCard(r, pantry, wantBtn))).join('')
           || '<section class="card"><p class="muted">Nenhuma receita encontrada.</p></section>'
         : '<section class="card"><p class="muted">Ainda não tens receitas guardadas. Guarda uma sugestão, cria a tua ou importa um ficheiro de receitas.</p></section>'}`;
   }
@@ -186,7 +202,7 @@ DB.kitchen = (function () {
       .sort((a, b) => a.name.localeCompare(b.name, 'pt', { ignorePunctuation: true }));
   }
 
-  function ownCard(r, pantry) {
+  function ownCard(r, pantry, wantBtn) {
     const t = macros(r.items), per = { protein: t.protein / r.servings, carbs: t.carbs / r.servings, fat: t.fat / r.servings,
       kcalMain: kcalOf(t) / r.servings };
     const miss = r.items.filter(x => !pantry.has(x.foodId)).length;
@@ -197,7 +213,7 @@ DB.kitchen = (function () {
       ${itemsList(r.items, pantry)}
       ${r.steps ? `<details><summary>Preparação</summary><p class="steps">${esc(r.steps)}</p></details>` : ''}
       <div class="sugg-actions">
-        ${miss ? `<button type="button" class="btn" data-act="k-want-r" data-id="${esc(r.id)}">Quero fazer · ${miss} em falta</button>` : ''}
+        ${miss ? wantBtn(r.items, 'k-want-r', `data-id="${esc(r.id)}"`) : ''}
         <button type="button" class="btn ${miss ? 'ghost' : ''}" data-act="k-log-r" data-id="${esc(r.id)}">Registar no diário</button>
       </div>
     </section>`;
@@ -263,8 +279,9 @@ DB.kitchen = (function () {
       ev.preventDefault();
       const name = view.querySelector('#k-shop-name').value.trim();
       if (!name) return;
-      const food = (await store.all('foods')).find(x => F().norm(x.name) === F().norm(name));
-      await store.save('shopping', { name: food ? food.name : name, foodId: food ? food.id : null });
+      const food = await findFood(name);
+      const item = { name: food ? food.name : name, foodId: food ? food.id : null };
+      if (!onList(await store.all('shopping'), item)) await store.save('shopping', item);
       rerender();
     });
     const q = view.querySelector('#k-recipe-q');
@@ -284,8 +301,8 @@ DB.kitchen = (function () {
     const pantry = new Set(foods.filter(f => f.inPantry).map(f => f.id));
     let added = 0;
     for (const i of items) {
-      if (pantry.has(i.foodId) || shopping.some(s => s.foodId === i.foodId)) continue;
-      await store.save('shopping', { name: i.name, foodId: i.foodId, fromRecipe: label });
+      if (pantry.has(i.foodId) || onList(shopping, i)) continue;
+      shopping.push(await store.save('shopping', { name: i.name, foodId: i.foodId, fromRecipe: label }));
       added++;
     }
     return added;
@@ -364,6 +381,7 @@ DB.kitchen = (function () {
           grams: Math.round(n * 1000) / 10, per100: { ...recipe.perServing }, portions: n, unit: recipe.unit || 'dose' });
       } else for (const i of recipe.items) await store.save('foodEntries', { date, meal, foodId: i.foodId, name: i.name,
         grams: Math.round(i.grams * factor * 10) / 10, per100: i.per100 });
+      suggestMeal = null;   // a próxima sugestão passa para a refeição seguinte ainda vazia
       sh.close(); F().goTo('diario'); rerender();
     });
   }
@@ -482,6 +500,8 @@ DB.kitchen = (function () {
     draw();
   }
 
+  const addedMsg = n => n ? `${n} ${n === 1 ? 'ingrediente adicionado' : 'ingredientes adicionados'} à lista de compras.`
+    : 'Os ingredientes em falta já estavam na lista de compras.';
   const flash = (msg, err) => setTimeout(() => {
     const card = document.querySelector('#view .card.evo');
     if (!card) return;
@@ -499,7 +519,7 @@ DB.kitchen = (function () {
       case 'k-save-s': return recipeForm(null, rerender, lastSuggestions[i]);
       case 'k-want-s': {
         const n = await addMissing(lastSuggestions[i].items, lastSuggestions[i].name);
-        await rerender(); return flash(`${n} ${n === 1 ? 'ingrediente adicionado' : 'ingredientes adicionados'} à lista de compras.`);
+        await rerender(); return flash(addedMsg(n));
       }
       case 'k-new-recipe': return recipeForm(null, rerender);
       case 'k-edit-recipe': { const r = await store.get('recipes', id); if (r) recipeForm(r, rerender); return; }
@@ -514,14 +534,16 @@ DB.kitchen = (function () {
       case 'k-want-r': {
         const r = await store.get('recipes', id);
         const n = isFixed(r) ? await addTextIngredients(r) : await addMissing(r.items, r.name);
-        await rerender(); return flash(`${n} ${n === 1 ? 'ingrediente adicionado' : 'ingredientes adicionados'} à lista de compras.`);
+        await rerender(); return flash(addedMsg(n));
       }
       case 'k-bought': {
         const item = await store.get('shopping', id);
         if (!item) return;
-        if (item.foodId) { const f = await store.get('foods', item.foodId); if (f) await store.save('foods', { ...f, inPantry: true }); }
+        const f = (item.foodId && await store.get('foods', item.foodId)) || await findFood(item.name);
+        if (f) await store.save('foods', { ...f, inPantry: true });
         await store.remove('shopping', id); return rerender();
       }
+      case 'k-go-list': F().goTo('listas'); return rerender();
       case 'k-shop-del': await store.remove('shopping', id); return rerender();
       case 'k-pantry-add': return pantryAdd(rerender);
       case 'k-pantry-del': { const f = await store.get('foods', id); if (f) await store.save('foods', { ...f, inPantry: false }); return rerender(); }

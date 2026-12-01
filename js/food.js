@@ -272,6 +272,9 @@ DB.food = (function () {
           ${num('f-f', 'Gordura (g)', f.fat)}
         </div>
         ${num('f-k', 'kcal no rótulo', f.kcalLabel, ' <span class="muted">(opcional)</span>')}
+        <label class="lbl"><span>Tipo <span class="muted">(ajuda nas sugestões de receitas)</span></span>
+          <select class="field" id="f-tipo"><option value="">Sem tipo</option>${(DB.FOOD_TYPES || []).map(t =>
+            `<option value="${esc(t)}" ${f.tipo === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
         <p class="calc-note" id="f-calc"></p>
         <label class="check"><input type="checkbox" id="f-fav" ${f.favorite ? 'checked' : ''}> Favorito</label>
         <p class="error" id="f-err" hidden></p>
@@ -287,6 +290,7 @@ DB.food = (function () {
       protein: calc.parse($('#f-p').value), carbs: calc.parse($('#f-c').value), fat: calc.parse($('#f-f').value),
       kcalLabel: $('#f-k').value.trim() === '' ? null : calc.parse($('#f-k').value),
       favorite: $('#f-fav').checked,
+      tipo: $('#f-tipo').value || null,
     });
     const drawCalc = () => {
       const v = read();

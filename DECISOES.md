@@ -101,3 +101,10 @@
 - Desmarcar ou eliminar uma tarefa feita retira a flor.
 - As tarefas de hoje e atrasadas aparecem no ecrã Hoje; o ecrã completo abre a partir daí (sem novo separador em baixo).
 - Contas (Work): saldo do mês = ganhos (consultas realizadas, por paciente, + outros ganhos à mão) − despesas (cada gasto, com tipo opcional). Coleção "finance", só no telemóvel.
+
+## Alimentos iniciais e tipo de alimento (dez. 2026)
+- 51 alimentos da folha de cálculo da utilizadora entram na Biblioteca uma vez em cada dispositivo
+  (sem duplicar nomes já existentes). Valores por 100 g/100 ml, aproximados; kcal = rótulo.
+- A folha não tinha gordura: estimada pelas kcal ((kcal − 4P − 4H) ÷ 9, mínimo 0).
+- Cada alimento pode ter um tipo (Proteínas, Leguminosas, Hidratos, Legumes, Fruta, Laticínios, Gorduras, Outros).
+  Nas sugestões, o tipo decide o papel do alimento; fruta, laticínios e "outros" não entram nas combinações.
