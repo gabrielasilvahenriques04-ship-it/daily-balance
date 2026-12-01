@@ -121,4 +121,5 @@ DB.init = async function () {
   } catch (e) { /* fica o adaptador em memória */ }
   if (!(await DB.store.get('settings', 'goals'))) await DB.store.save('settings', DB.DEFAULT_SETTINGS);
   if (DB.seedPlans) await DB.seedPlans();
+  if (DB.mergeFemoral) await DB.mergeFemoral();
 };

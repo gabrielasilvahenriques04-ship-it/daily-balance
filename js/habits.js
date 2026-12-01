@@ -51,17 +51,19 @@ DB.habits = (function () {
     const t = calc.total(food);
     const waterMl = water.reduce((s, w) => s + w.ml, 0);
     const rd = readingDay(reading, books);
+    // A leitura conta se houver livros na lista (ou se houve leitura nesse dia, mesmo de um livro já eliminado)
+    const hasBooks = books.some(b => !b.archived) || rd.any;
     const items = [
       { key: 'protein', label: 'Proteína', done: t.protein >= settings.nutrition.protein, counts: true },
       { key: 'water', label: 'Água', done: waterMl >= settings.waterMl, counts: true },
       { key: 'training', label: workouts.length ? 'Treino' : 'Treino · descanso', done: workouts.length > 0, counts: workouts.length > 0 },
-      { key: 'reading', label: books.length ? 'Leitura' : 'Leitura · sem livro', done: rd.met, counts: books.length > 0 },
+      { key: 'reading', label: hasBooks ? 'Leitura' : 'Leitura · sem livro', done: rd.met, counts: hasBooks },
       ...habits.filter(h => appliesOn(h, key)).sort((a, b) => a.name.localeCompare(b.name, 'pt')).map(h => ({
         key: 'habit:' + h.id, label: h.name, done: habitDone(h, logs.find(l => l.habitId === h.id)), counts: true })),
     ];
     const counted = items.filter(i => i.counts);
     return { items, done: counted.filter(i => i.done).length, total: counted.length,
-      t, settings, workouts, waterMl, reading: rd, books };
+      t, settings, workouts, waterMl, reading: rd, books: books.filter(b => !b.archived) };
   }
 
   /* ---------- Render principal ---------- */
@@ -273,7 +275,7 @@ DB.habits = (function () {
     return `
       <section class="card water-main">
         <div class="water-ring">
-          ${ui.ring(ml, goal, { size: 148, stroke: 12, color: 'var(--terra)' })}
+          ${ui.ring(ml, goal, { size: 148, stroke: 12, color: 'var(--blue)' })}
           <div class="ring-label"><span class="big num">${n1(ml / 1000)} L</span><span class="small">de ${n1(goal / 1000)} L</span></div>
         </div>
         <div class="water-side">
@@ -356,7 +358,7 @@ DB.habits = (function () {
   async function readingHTML() {
     const [books, entries, all] = await Promise.all([store.all('books'), store.byDate('reading', date), store.all('reading')]);
     const rd = readingDay(entries, books);
-    const sortedBooks = [...books].sort((a, b) => a.title.localeCompare(b.title, 'pt'));
+    const sortedBooks = books.filter(b => !b.archived).sort((a, b) => a.title.localeCompare(b.title, 'pt'));
 
     // Consistência: dias com leitura e dias com objetivo cumprido
     const byDate = {};
@@ -427,9 +429,8 @@ DB.habits = (function () {
     const $ = s => sh.el.querySelector(s);
     if (!b) setTimeout(() => $('#b-title').focus(), 250);
     if (b) $('#b-del').addEventListener('click', async () => {
-      if (await ui.confirm('Eliminar livro?', `“${b.title}” sai da lista. Os registos de leitura deste livro também são eliminados.`)) {
-        for (const e of (await store.all('reading')).filter(e => e.bookId === b.id)) await store.remove('reading', e.id);
-        await store.remove('books', b.id); rerender();
+      if (await ui.confirm('Eliminar livro?', `“${b.title}” sai da lista. As leituras já registadas ficam no histórico.`)) {
+        await store.save('books', { ...b, archived: true }); rerender();
       }
     });
     $('#b-form').addEventListener('submit', async ev => {
@@ -445,7 +446,8 @@ DB.habits = (function () {
   }
 
   async function readForm(entry) {
-    const books = (await store.all('books')).sort((a, b) => a.title.localeCompare(b.title, 'pt'));
+    const books = (await store.all('books')).filter(b => !b.archived || (entry && b.id === entry.bookId))
+      .sort((a, b) => a.title.localeCompare(b.title, 'pt'));
     if (!books.length) return bookForm(null, () => readForm(null));
     const recent = (await store.all('reading')).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0];
     const sel = entry ? entry.bookId : recent && books.find(b => b.id === recent.bookId) ? recent.bookId : books[0].id;

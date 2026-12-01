@@ -1,20 +1,22 @@
-/* VOICE everyday, calm and personal
+/* Paleta: Lemon Icing (fundo), Beet Red (principal), Sea Pink (apoio), Rum Raisin (texto), Crystal Blue (água)
+   VOICE everyday, calm and personal
    IDEA a quiet daily notebook: one page per day, read at a glance
    PICTURE the energy ring with macros, then small rings for water/reading
-   COLOUR beige ground, white-warm cards, brown leads, terracotta supports, dark brown ink
+   COLOUR lemon ground, warm cards, beet red leads, sea pink supports, rum raisin ink, crystal blue for water
    TYPE Manrope throughout, contrast by weight
    LAYOUT single phone column (max 520px), cards stacked, fixed bottom tab bar */
 
 :root {
   color-scheme: light;
-  --bg: #F8F4EB;
-  --terra: #DAAC8D;
-  --brown: #A85525;
-  --ink: #2B2219;
-  --card: #FFFCF6;
-  --line: #ECE3D3;
-  --track: #EFE6D7;
-  --muted: #6E6152;
+  --bg: #FFF8D5;
+  --terra: #E098AC;
+  --brown: #68002C;
+  --ink: #441910;
+  --card: #FFFCEB;
+  --line: #F0E4C0;
+  --track: #F3E9C6;
+  --muted: #6F5148;
+  --blue: #A6C9DD;
   --radius: 22px;
   --nav-h: 64px;
 }
@@ -108,8 +110,8 @@ b { font-weight: 700; }
 .habits { background: var(--ink); color: var(--bg); border-color: var(--ink); display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 18px; align-items: center; }
 .habits-ring { position: relative; width: 84px; height: 84px; }
 .habit-list { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; }
-.habit-list li { display: flex; align-items: center; gap: 6px; color: rgba(248,244,235,.7); }
-.habit-list i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(248,244,235,.45); }
+.habit-list li { display: flex; align-items: center; gap: 6px; color: rgba(255,248,213,.7); }
+.habit-list i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(255,248,213,.45); }
 .habit-list li.done { color: var(--bg); }
 .habit-list li.done i { background: var(--terra); border-color: var(--terra); }
 
@@ -119,7 +121,7 @@ b { font-weight: 700; }
 /* Navegação inferior */
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
-  background: rgba(248,244,235,.94);
+  background: rgba(255,248,213,.94);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   border-top: 1px solid var(--line);
   padding: 6px max(8px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
@@ -140,7 +142,7 @@ b { font-weight: 700; }
   .energy-side { justify-items: center; }
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-.habit-list li.rest { color: rgba(248,244,235,.5); }
+.habit-list li.rest { color: rgba(255,248,213,.5); }
 .habit-list li.rest i { border-style: dashed; }
 
 /* ===== Etapa 2: Alimentação ===== */
@@ -167,7 +169,7 @@ button { font: inherit; color: inherit; }
 /* Separadores internos */
 .seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--track); border-radius: 14px; padding: 4px; gap: 4px; }
 .seg button { border: 0; background: transparent; min-height: 40px; border-radius: 10px; font-weight: 600; font-size: 15px; color: var(--muted); cursor: pointer; }
-.seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(43,34,25,.08); }
+.seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(68,25,16,.08); }
 
 /* Navegação entre dias */
 .daynav { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: center; gap: 8px; }
@@ -207,16 +209,16 @@ button { font: inherit; color: inherit; }
 /* Formulários */
 .field {
   width: 100%; min-height: 48px; padding: 10px 14px; font: inherit; font-size: 16px; color: var(--ink);
-  background: #fff; border: 1px solid #DDD0BC; border-radius: 12px; -webkit-appearance: none; appearance: none;
+  background: #fff; border: 1px solid #E5D5A8; border-radius: 12px; -webkit-appearance: none; appearance: none;
 }
-.field:focus { outline: none; border-color: var(--brown); box-shadow: 0 0 0 3px rgba(168,85,37,.15); }
+.field:focus { outline: none; border-color: var(--brown); box-shadow: 0 0 0 3px rgba(104,0,44,.15); }
 select.field { background-image: linear-gradient(45deg, transparent 50%, var(--brown) 50%), linear-gradient(135deg, var(--brown) 50%, transparent 50%); background-position: calc(100% - 20px) 21px, calc(100% - 15px) 21px; background-size: 5px 5px; background-repeat: no-repeat; }
 .lbl { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .check { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; min-height: 44px; }
 .check input { width: 22px; height: 22px; accent-color: var(--brown); }
 .calc-note { font-size: 14px; background: var(--bg); border-radius: 12px; padding: 10px 12px; }
-.error { color: #8E2F12; font-weight: 600; font-size: 14px; }
+.error { color: #68002C; font-weight: 600; font-size: 14px; }
 .ok { color: var(--brown); font-weight: 700; font-size: 14px; }
 form { display: grid; gap: 14px; }
 .goals { gap: 14px; }
@@ -231,7 +233,7 @@ form { display: grid; gap: 14px; }
 
 /* Painel inferior */
 .sheet-wrap { position: fixed; inset: 0; z-index: 50; }
-.sheet-backdrop { position: absolute; inset: 0; background: rgba(43,34,25,.38); animation: fade .2s ease; }
+.sheet-backdrop { position: absolute; inset: 0; background: rgba(68,25,16,.38); animation: fade .2s ease; }
 .sheet {
   position: absolute; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 520px; max-height: 90dvh; overflow-y: auto;
   background: var(--card); border-radius: 24px 24px 0 0; display: grid; gap: 12px; align-content: start;
@@ -366,7 +368,7 @@ a.card.tap:focus-visible { outline: 2px solid var(--brown); outline-offset: 2px;
 .garden {
   display: flex; flex-wrap: wrap; align-items: flex-end; gap: 2px 0; min-height: 110px;
   padding: 14px 10px 0; border-radius: 16px;
-  background: linear-gradient(to bottom, #F3ECDD 0, #F3ECDD calc(100% - 14px), #C9A88A calc(100% - 14px), #B8916F 100%);
+  background: linear-gradient(to bottom, #FDF3CF 0, #FDF3CF calc(100% - 14px), #8A5A45 calc(100% - 14px), #6E4030 100%);
 }
 .flower { width: 48px; height: 64px; display: block; }
 .flower svg { width: 100%; height: 100%; display: block; }

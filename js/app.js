@@ -55,7 +55,7 @@
         <a class="card mini tap" href="#habitos" data-open="agua" aria-label="Água">
           <h2>Água</h2>
           <div class="mini-ring">
-            ${ring(waterMl, settings.waterMl, { size: 96, stroke: 9, color: 'var(--terra)' })}
+            ${ring(waterMl, settings.waterMl, { size: 96, stroke: 9, color: 'var(--blue)' })}
             <span class="ring-center num">${n0(ui.pct(waterMl, settings.waterMl) * 100)}%</span>
           </div>
           <p class="num mini-value"><b>${n1(waterMl / 1000)}</b> / ${n1(settings.waterMl / 1000)} L</p>
@@ -86,7 +86,7 @@
 
       <section class="card habits" aria-label="Indicador geral dos hábitos">
         <div class="habits-ring">
-          ${ring(st.done, st.total, { size: 84, stroke: 8, color: 'var(--terra)', track: 'rgba(248,244,235,.15)' })}
+          ${ring(st.done, st.total, { size: 84, stroke: 8, color: 'var(--terra)', track: 'rgba(255,248,213,.15)' })}
           <span class="ring-center num">${st.done}/${st.total}</span>
         </div>
         <div>
@@ -111,6 +111,9 @@
 
   /* ---------- NAVEGAÇÃO ---------- */
   function route() {
+    // ao mudar de ecrã, fecha qualquer painel que tenha ficado aberto
+    document.querySelectorAll('.sheet-wrap').forEach(w => w.remove());
+    document.body.classList.remove('locked');
     const key = (location.hash || '#hoje').slice(1);
     const tab = TABS[key] || TABS.hoje;
     document.querySelectorAll('.tabbar a').forEach(a =>

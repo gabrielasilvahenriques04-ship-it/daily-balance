@@ -84,16 +84,16 @@ DB.challenges = (function () {
         <path d="M32 82 L32 36" stroke="#7F7350" stroke-width="3.5" stroke-linecap="round"/>
         <path d="M32 64 C22 62 16 54 17 48 C26 50 31 56 32 64Z" fill="#8C8158"/>
         <path d="M32 58 C42 56 48 48 47 42 C38 44 33 50 32 58Z" fill="#8C8158"/>
-        ${petals(10, 13, 5.5, 11, '#A85525', 32, 26)}
-        ${petals(8, 7, 4, 7, '#DAAC8D', 32, 26, 22)}
-        <circle cx="32" cy="26" r="5" fill="#2B2219"/>
+        ${petals(10, 13, 5.5, 11, '#68002C', 32, 26)}
+        ${petals(8, 7, 4, 7, '#E098AC', 32, 26, 22)}
+        <circle cx="32" cy="26" r="5" fill="#441910"/>
       </svg>`;
     return `
       <svg viewBox="0 0 64 84" aria-hidden="true">
         <path d="M32 82 L32 38" stroke="#7F7350" stroke-width="3" stroke-linecap="round"/>
         <path d="M32 66 C23 64 18 57 19 52 C27 54 31 59 32 66Z" fill="#8C8158"/>
-        ${petals(6, 9, 5.5, 9, '#DAAC8D', 32, 30)}
-        <circle cx="32" cy="30" r="5.5" fill="#A85525"/>
+        ${petals(6, 9, 5.5, 9, '#E098AC', 32, 30)}
+        <circle cx="32" cy="30" r="5.5" fill="#68002C"/>
       </svg>`;
   }
 
@@ -156,7 +156,7 @@ DB.challenges = (function () {
 
   /* ---------- Criar desafio ---------- */
   async function newForm(rerender) {
-    const [settings, habits, books] = await Promise.all([store.get('settings', 'goals'), store.all('habits'), store.all('books')]);
+    const [settings, habits, books] = await Promise.all([store.get('settings', 'goals'), store.all('habits'), store.all('books').then(l => l.filter(b => !b.archived))]);
     const active = habits.filter(h => !h.archivedFrom).sort((a, b) => a.name.localeCompare(b.name, 'pt'));
     const W = H().WEEKDAYS;
     const today = DB.todayKey(), tomorrow = DB.shiftKey(today, 1);

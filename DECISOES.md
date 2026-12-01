@@ -17,6 +17,7 @@
 - Objetivo inicial de água: 2000 ml (alterável).
 - Leitura cumprida num dia = objetivo atingido em pelo menos um livro.
 - Eliminar um hábito retira-o a partir desse dia; os dias anteriores e os registos mantêm-se.
+- Eliminar um livro retira-o da lista; as leituras ficam no histórico.
 
 ## Treino
 - (Pedido novo) Exercícios criados e editados pela utilizadora.
@@ -24,6 +25,8 @@
   Cada plano tem exercícios, séries e repetições-alvo; uma sessão pode começar a partir de um plano.
 - Tipos de atividade: Musculação, Pilates, Hot pilates, Yoga, Natação, Box, Hyrox, Cycling.
   Musculação regista exercícios e séries; as restantes registam a duração. Todas contam como treino.
+- "Femoral tumbado" e "Femoral tumbado en máquina" juntos num só exercício ("Femoral tumbado en máquina").
+- Os dois planos "Torso A" mantêm o nome (decisão em aberto da utilizadora).
 - Exercícios de um plano não feitos numa sessão ficam de fora dessa sessão.
 
 ## Desafios de 30 dias (pedido novo)
@@ -48,3 +51,8 @@
 - Calendário colorido nas Estatísticas e no separador Hábitos.
 - Cópia de segurança em ficheiro, guardada no iCloud (partilhar → Guardar em Ficheiros).
 - Médias de alimentação e água calculadas só nos dias com registo.
+
+## Paleta (dez. 2026)
+- Lemon Icing #FFF8D5 (fundo), Beet Red #68002C (principal), Sea Pink #E098AC (apoio),
+  Rum Raisin #441910 (texto), Crystal Blue #A6C9DD (água).
+- As cores do calendário (vermelho/laranja/amarelo/verde) mantêm-se, porque têm significado.

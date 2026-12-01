@@ -40,7 +40,7 @@ DB.SEED_PLANS = [
     ['Abducción en polea', 3, 8, 10],
     ['Hip thrust', 3, 10, 12],
     ['Sentadilla búlgara en multipower (con step)', 2, 8, 10],
-    ['Femoral tumbado', 3, 10, 12],
+    ['Femoral tumbado en máquina', 3, 10, 12],
     ['Extensión de cuádriceps', 3, 10, 12],
   ] },
 ];
@@ -65,4 +65,23 @@ DB.seedPlans = async function () {
     await s.save('plans', { name: plan.name, items });
   }
   await s.save('settings', { ...settings, plansSeeded: true });
+};
+
+/* Ajuste único (dez. 2026): "Femoral tumbado" e "Femoral tumbado en máquina" são o
+   mesmo exercício. Junta-os em telemóveis onde os planos já tinham sido criados,
+   incluindo planos e sessões já registadas, para o histórico ficar num só sítio. */
+DB.mergeFemoral = async function () {
+  const s = DB.store;
+  const settings = await s.get('settings', 'goals');
+  if (settings.femoralMerged) return;
+  const lib = await s.all('exercises');
+  const from = lib.find(e => e.name === 'Femoral tumbado');
+  const to = lib.find(e => e.name === 'Femoral tumbado en máquina');
+  if (from && to) {
+    const fix = list => list.map(x => (x.exerciseId === from.id ? { ...x, exerciseId: to.id, name: to.name } : x));
+    for (const p of await s.all('plans')) if (p.items.some(i => i.exerciseId === from.id)) await s.save('plans', { ...p, items: fix(p.items) });
+    for (const w of await s.all('workouts')) if (w.exercises.some(e => e.exerciseId === from.id)) await s.save('workouts', { ...w, exercises: fix(w.exercises) });
+    await s.remove('exercises', from.id);
+  }
+  await s.save('settings', { ...(await s.get('settings', 'goals')), femoralMerged: true });
 };
