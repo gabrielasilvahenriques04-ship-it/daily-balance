@@ -87,5 +87,6 @@
 - Por baixo de cada nome, três tarefas: confirmar horário, pago e "Nota de consulta a enviar".
 - Vista "Pendentes": horários por confirmar (próximas 2 semanas), por pagar (consultas confirmadas ou realizadas, com o total em dívida) e notas por enviar.
 - Resumo do dia/semana: ganho, previsto, realizadas e notas por enviar.
+- Ao escrever o nome numa consulta, aparecem os pacientes que começam assim e o valor preenche-se sozinho (pode alterar-se). Pessoa nova com valor entra na lista.
 - Lista de pacientes com o valor por consulta (colar lista ou acrescentar um a um); nomes repetidos mostram o valor.
 - Os dados de pacientes e consultas ficam só no telemóvel (e na cópia de segurança); nunca no repositório, que é público.
