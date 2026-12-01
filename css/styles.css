@@ -1116,14 +1116,37 @@ html.bg-branco .habits, html.bg-branco .fin-kpi.bal { color: #FFF8D5; }
 /* Work › Pacientes: previsão do mês */
 .top .btn.ghost[aria-pressed="true"] { background: var(--brown); color: var(--bg); border-color: var(--brown); }
 .pt-note { font-size: 13px; margin: 0; }
+.pt-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .pt-list { list-style: none; margin: 0; padding: 0; }
-.pt-list li + li { border-top: 1px solid var(--line); }
-.pt-row { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; background: none; border: 0; padding: 10px 0; text-align: left; color: inherit; font: inherit; cursor: pointer; }
-.pt-row.static { cursor: default; }
-.pt-row:focus-visible { outline: 2px solid var(--brown); outline-offset: 2px; }
-.pt-main { display: grid; gap: 2px; min-width: 0; }
-.pt-main b { overflow-wrap: anywhere; }
-.pt-main .muted { font-size: 13px; }
-.pt-amt { display: grid; justify-items: end; gap: 2px; text-align: right; }
-.pt-n { font-size: 12px; color: var(--muted); }
-.pt-total { border-top: 2px solid var(--line); padding-top: 10px; margin-top: 2px; }
+.pt-item { padding: 12px 0; display: grid; gap: 8px; }
+.pt-item + .pt-item { border-top: 1px solid var(--line); }
+.pt-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: start; }
+.pt-name { display: grid; gap: 2px; min-width: 0; background: none; border: 0; padding: 0; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+div.pt-name { cursor: default; }
+.pt-name b { overflow-wrap: anywhere; }
+.pt-name .muted { font-size: 13px; }
+.pt-name:focus-visible { outline: 2px solid var(--brown); outline-offset: 2px; }
+.pt-her { font-size: 17px; }
+.pt-split { font-size: 13px; margin: 0; }
+.pt-ctrl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.stepper { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--pink-line); border-radius: 99px; background: #fff; }
+.stepper button { width: 40px; height: 40px; border: 0; background: none; font-size: 20px; color: var(--brown); cursor: pointer; border-radius: 99px; }
+.stepper button:disabled { opacity: .3; cursor: default; }
+.stepper button:focus-visible { outline: 2px solid var(--brown); }
+.stepper .num { font-size: 14px; font-weight: 600; min-width: 84px; text-align: center; }
+.pt-ctrl .chip { min-height: 40px; font-size: 13px; padding: 0 12px; color: var(--brown); }
+.pt-paid[aria-pressed="true"] { background: var(--baby-pink); border-color: var(--pink-line); }
+.pt-book { background: var(--blue-soft); }
+.pt-book.empty { background: #fff; color: var(--muted); font-weight: 500; }
+.pt-tot { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 4px; }
+.pt-tot th, .pt-tot td { padding: 7px 4px; text-align: right; }
+.pt-tot thead th { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.pt-tot tbody th { text-align: left; font-weight: 600; font-size: 13px; color: var(--muted); }
+.pt-tot tbody tr + tr { border-top: 1px solid var(--line); }
+.pt-tot tr.net td { font-weight: 700; color: var(--brown); }
+.pt-head { display: grid; gap: 8px; }
+.pt-money { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 4px 0 0; background: var(--pink-soft); border-radius: 14px; padding: 10px; }
+.pt-money div { display: grid; gap: 2px; }
+.pt-money dt { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.pt-money dd { margin: 0; font-weight: 700; font-size: 15px; }
+.pt-money .tot dd { color: var(--brown); }

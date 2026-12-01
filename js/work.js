@@ -220,6 +220,8 @@ DB.work = (function () {
     if (act === 'open-day') { date = b.dataset.date; mode = 'dia'; return rerender(); }
     if (act === 'clients') return clientsSheet();
     if (act === 'client-edit') return clientEdit(await store.get('clients', id));
+    if (act === 'pt-n' || act === 'pt-paid' || act === 'pt-book') { await patientAction(act, b.dataset.k, Number(b.dataset.d || 0)); return rerender(); }
+    if (act === 'pt-paste') return pastePlan();
     if (act === 'add-notes') return addNotes();
     if (act === 'm-prev' || act === 'm-next') { month = shiftMonth(month, act === 'm-next' ? 1 : -1); return rerender(); }
     if (act === 'fin-new') return finEdit(null, b.dataset.kind);
@@ -344,6 +346,8 @@ DB.work = (function () {
       <form id="cl-form" novalidate>
         <label class="lbl"><span>Nome</span><input class="field" id="cl-name" autocomplete="off" value="${c ? esc(c.name) : ''}"></label>
         <label class="lbl"><span>Valor por consulta (€)</span><input class="field" id="cl-price" inputmode="decimal" autocomplete="off" value="${c ? money(c.price) : ''}"></label>
+        <label class="lbl"><span>Parte da colega (%)</span><input class="field" id="cl-split" inputmode="decimal" autocomplete="off" placeholder="0" value="${c && c.split ? money(c.split) : ''}"></label>
+        <p class="muted">O valor por consulta é a tua parte. Se a consulta é partilhada 70/30, escreve 30 aqui.</p>
         <p class="error" id="cl-err" hidden></p>
         <div class="sheet-actions">
           ${c ? '<button type="button" class="btn danger-ghost" id="cl-del">Eliminar</button>' : '<button type="button" class="btn ghost" id="cl-back">Cancelar</button>'}
@@ -360,7 +364,9 @@ DB.work = (function () {
       const err = t => { $('#cl-err').textContent = t; $('#cl-err').hidden = false; };
       if (!name) return err('Escreve o nome.');
       if (!(price >= 0)) return err('Indica o valor (ex.: 38,50).');
-      await store.save('clients', { ...(c || {}), name, price });
+      const split = calc.parse($('#cl-split').value || '0');
+      if (!(split >= 0 && split < 100)) return err('A parte da colega é uma percentagem entre 0 e 99.');
+      await store.save('clients', { ...(c || {}), name, price, split });
       clientsSheet(); rerender();
     });
   }
@@ -492,43 +498,108 @@ DB.work = (function () {
   const FIXED_DEFAULT = ['Casa', 'Telemóvel', 'Subscrições', 'Gym', 'Quotas OPP', 'Transportes'];
   const taxSettings = async () => ({ ...TAX_DEFAULT, savingsGoal: 0, savingsStart: 0, fixedCats: FIXED_DEFAULT, ...((await store.get('settings', 'finance')) || {}) });
 
-  /* ---------- Pacientes: previsão do mês ----------
-     Todos os pacientes da lista, o valor da consulta, quantas consultas têm
-     no mês (feitas e marcadas) e quanto se espera receber de cada um.
-     "Já pagou" (remarcadas) conta como consulta mas não volta a contar dinheiro. */
-  async function patientsHTML() {
-    const [y, m] = month.split('-').map(Number);
-    const label = new Date(y, m - 1, 1).toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
+  /* ---------- Pacientes: previsão do mês (como a folha de Excel dela) ----------
+     Para cada paciente: valor da consulta (a parte dela), parte da colega
+     quando a consulta é partilhada (ex.: 70/30), número de consultas no mês,
+     se já pagou e como se marca ("A marcar na C.", "Enviar Mp").
+     O número de consultas vem da agenda; pode ser mudado à mão com − e +.
+     O plano do mês fica em settings, id "wplan-AAAA-MM" (só no telemóvel). */
+  const BOOK = ['', 'A marcar na C.', 'Enviar Mp', 'Marcado'];
+  const planId = mm => 'wplan-' + mm;
+  const getPlan = async mm => (await store.get('settings', planId(mm))) || { id: planId(mm), rows: {} };
+  const totalOf = (her, split) => (split > 0 && split < 100 ? her / (1 - split / 100) : her);
+  const r2 = v => Math.round(v * 100) / 100;
+
+  async function patientRows() {
     const clients = await allClients();
     const appts = (await store.all(COL)).filter(a => !a.noteOnly && a.date && a.date.slice(0, 7) === month);
+    const plan = await getPlan(month);
     const rows = new Map();
-    clients.forEach(c => rows.set(c.id, { id: c.id, name: c.name, price: c.price || 0, done: 0, planned: 0, prepaid: 0, expected: 0, earned: 0 }));
+    const blank = (k, name, price, split, id) => ({ k, id, name, price, split: split || 0, appts: [], done: 0, planned: 0, prepaid: 0, agendaSum: 0 });
+    clients.forEach(c => rows.set(c.id, blank(c.id, c.name, c.price || 0, c.split, c.id)));
     const byName = new Map(clients.map(c => [norm(c.name), c.id]));
     appts.forEach(a => {
       let k = a.clientId && rows.has(a.clientId) ? a.clientId : byName.get(norm(a.client));
-      if (!k) { k = 'n:' + norm(a.client); if (!rows.has(k)) rows.set(k, { name: a.client, price: a.price || 0, done: 0, planned: 0, prepaid: 0, expected: 0, earned: 0 }); }
+      if (!k) { k = 'n:' + norm(a.client); if (!rows.has(k)) rows.set(k, blank(k, a.client, a.price || 0, 0, null)); }
       const r = rows.get(k);
+      r.appts.push(a);
       if (a.done) r.done++; else r.planned++;
       if (a.prepaid) r.prepaid++;
-      r.expected += a.price || 0;
-      if (a.done) r.earned += a.price || 0;
+      r.agendaSum += a.price || 0;
     });
-    const all = [...rows.values()];
-    const withS = all.filter(r => r.done + r.planned > 0).sort((a, b) => b.expected - a.expected || a.name.localeCompare(b.name, 'pt'));
-    const none = all.filter(r => r.done + r.planned === 0).sort((a, b) => a.name.localeCompare(b.name, 'pt'));
+    rows.forEach(r => {
+      const p = plan.rows[r.k] || {};
+      r.manual = p.n != null;
+      r.n = r.manual ? p.n : r.appts.length;
+      r.her = r.manual ? r.n * r.price : r.agendaSum;
+      r.total = r2(totalOf(r.her, r.split));
+      r.colega = r2(r.total - r.her);
+      const toPay = r.appts.filter(a => !a.prepaid);
+      r.paid = p.paid != null ? p.paid : (toPay.length > 0 && toPay.every(a => a.paid));
+      r.book = p.book || '';
+    });
+    return { rows: [...rows.values()], clients };
+  }
+
+  async function patientsHTML() {
+    const [y, m] = month.split('-').map(Number);
+    const label = new Date(y, m - 1, 1).toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
+    const { rows, clients } = await patientRows();
+    const byName = (a, b) => a.name.localeCompare(b.name, 'pt');
+    const withS = rows.filter(r => r.n > 0);
+    const none = rows.filter(r => r.n === 0).sort(byName);
+    const shared = withS.filter(r => r.split > 0).sort(byName);
+    const solo = withS.filter(r => !(r.split > 0)).sort(byName);
     const tx = await taxSettings();
-    const keep = 1 - tx.ssBase * tx.ssPct / 1e4 - tx.irsPct / 100;
-    const sum = f => withS.reduce((s, r) => s + f(r), 0);
-    const nS = sum(r => r.done + r.planned), nDone = sum(r => r.done), gross = sum(r => r.expected), earned = sum(r => r.earned);
+    const keep = 1 - tx.ssBase * tx.ssPct / 1e4 - tx.irsPct / 100;   // o que fica depois do IRS e da Segurança Social
+    const sum = (l, f) => l.reduce((s, r) => s + f(r), 0);
+    const her = sum(withS, r => r.her), paid = sum(withS, r => (r.paid ? r.her : 0)), nS = sum(withS, r => r.n);
+    const spent = (await store.all('finance')).filter(f => f.kind === 'expense' && f.date && f.date.slice(0, 7) === month).reduce((s, f) => s + (f.amount || 0), 0);
     const pl = (n, a, b) => `${n} ${n === 1 ? a : b}`;
-    const counts = r => [r.done ? pl(r.done, 'feita', 'feitas') : '', r.planned ? pl(r.planned, 'marcada', 'marcadas') : '',
-      r.prepaid ? (r.prepaid === 1 ? '1 já paga' : `${r.prepaid} já pagas`) : ''].filter(Boolean).join(' · ');
+    const pctTxt = `IRS ${n1(tx.irsPct)}% e Segurança Social`;
+
     const row = r => {
-      const n = r.done + r.planned;
-      const inner = `<span class="pt-main"><b>${esc(r.name)}</b>
-          <span class="muted">${eur(r.price)} por consulta${n ? ' · ' + counts(r) : ''}</span></span>
-        <span class="pt-amt">${n ? `<span class="pt-n">${pl(n, 'consulta', 'consultas')}</span><b class="num">${eur(r.expected)}</b>` : '<span class="muted">Sem consultas</span>'}</span>`;
-      return `<li>${r.id ? `<button type="button" class="pt-row" data-act="client-edit" data-id="${esc(r.id)}">${inner}</button>` : `<div class="pt-row static">${inner}</div>`}</li>`;
+      const pct = r.split > 0 ? ` (${100 - r.split}/${r.split})` : '';
+      const ag = r.appts.length ? [r.done ? pl(r.done, 'feita', 'feitas') : '', r.planned ? pl(r.planned, 'marcada', 'marcadas') : '',
+        r.prepaid ? `${r.prepaid} já paga${r.prepaid > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ') + ' na agenda' : '';
+      const sub = [`${eur(r.price)} por consulta${pct}`, ag].filter(Boolean).join(' · ');
+      const name = `<b>${esc(r.name)}</b><span class="muted">${esc(sub)}</span>`;
+      return `<li class="pt-item">
+        <div class="pt-top">
+          ${r.id ? `<button type="button" class="pt-name" data-act="client-edit" data-id="${esc(r.id)}">${name}</button>` : `<div class="pt-name">${name}</div>`}
+          <b class="num pt-her">${r.n ? eur(r.her) : ''}</b>
+        </div>
+        ${r.n && r.split > 0 ? `<p class="pt-split muted">Cliente ${eur(r.total)} · tua ${eur(r.her)} · colega ${eur(r.colega)}</p>` : ''}
+        <div class="pt-ctrl">
+          <span class="stepper" role="group" aria-label="Consultas de ${esc(r.name)}">
+            <button type="button" data-act="pt-n" data-k="${esc(r.k)}" data-d="-1" aria-label="Menos uma consulta"${r.n ? '' : ' disabled'}>−</button>
+            <span class="num">${pl(r.n, 'consulta', 'consultas')}</span>
+            <button type="button" data-act="pt-n" data-k="${esc(r.k)}" data-d="1" aria-label="Mais uma consulta">+</button>
+          </span>
+          ${r.n ? `<button type="button" class="chip pt-paid" data-act="pt-paid" data-k="${esc(r.k)}" aria-pressed="${r.paid}">${r.paid ? '✓ Pago' : 'Por pagar'}</button>` : ''}
+          <button type="button" class="chip pt-book${r.book ? '' : ' empty'}" data-act="pt-book" data-k="${esc(r.k)}">${esc(r.book || 'Marcado?')}</button>
+        </div>
+      </li>`;
+    };
+    // Total · Já pago · A pagar, e por baixo o mesmo depois do IRS e da Segurança Social
+    const totals = (t, pd) => `
+      <table class="pt-tot">
+        <thead><tr><th></th><th>Total</th><th>Já pago</th><th>A pagar</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Bruto</th><td class="num">${eur(t)}</td><td class="num">${eur(pd)}</td><td class="num">${eur(t - pd)}</td></tr>
+          <tr class="net"><th scope="row">Sem impostos</th><td class="num">${eur(t * keep)}</td><td class="num">${eur(pd * keep)}</td><td class="num">${eur((t - pd) * keep)}</td></tr>
+        </tbody>
+      </table>`;
+    const group = (title, list, isShared) => {
+      if (!list.length) return '';
+      const h = sum(list, r => r.her), pd = sum(list, r => (r.paid ? r.her : 0));
+      return `<section class="card fin-card" aria-label="${esc(title)}">
+        <h2>${esc(title)} (${list.length})</h2>
+        <ul class="pt-list">${list.map(row).join('')}</ul>
+        ${isShared ? `<p class="pt-split muted">Clientes pagam ${eur(sum(list, r => r.total))} · parte da colega ${eur(sum(list, r => r.colega))}</p>` : ''}
+        <p class="pt-split muted">${pl(sum(list, r => r.n), 'consulta', 'consultas')} · a tua parte:</p>
+        ${totals(h, pd)}
+      </section>`;
     };
     return `
       <div class="daynav">
@@ -536,23 +607,113 @@ DB.work = (function () {
         <div class="daynav-label"><b class="fin-title">${esc(label.charAt(0).toUpperCase() + label.slice(1))}</b><span class="muted">Pacientes e previsão do mês</span></div>
         <button type="button" class="icon-btn" data-act="m-next" aria-label="Mês seguinte">›</button>
       </div>
-      <dl class="fin-kpis">
-        <div class="fin-kpi"><dt>Vais receber (bruto)</dt><dd class="num">${eur(gross)}</dd></div>
-        <div class="fin-kpi bal"><dt>Fica para ti (estimativa)</dt><dd class="num">${eur(gross * keep)}</dd></div>
-        <div class="fin-kpi"><dt>Consultas no mês</dt><dd class="num">${nS}</dd></div>
-        <div class="fin-kpi"><dt>Já realizado</dt><dd class="num">${eur(earned)}</dd></div>
-      </dl>
-      <p class="muted pt-note">Conta todas as consultas do mês na agenda: as feitas e as marcadas. "Fica para ti" desconta Segurança Social e IRS como em Contas.${nDone < nS ? ` Faltam ${pl(nS - nDone, 'consulta', 'consultas')} (${eur(gross - earned)}).` : ''}</p>
-      <section class="card fin-card" aria-label="Pacientes com consultas">
-        <div class="row-between"><h2>Com consultas (${withS.length})</h2><button type="button" class="link-btn" data-act="clients">Editar lista</button></div>
-        ${withS.length ? `<ul class="pt-list">${withS.map(row).join('')}</ul>` : '<p class="muted">Ainda não há consultas marcadas neste mês.</p>'}
-        ${withS.length ? `<div class="pt-total row-between"><b>Total</b><b class="num">${eur(gross)}</b></div>` : ''}
+      <section class="card fin-card pt-head" aria-label="Resumo do mês">
+        <div class="row-between"><h2>Todos os pacientes</h2><span class="muted">${pl(nS, 'consulta', 'consultas')}</span></div>
+        ${totals(her, paid)}
+        <p class="muted pt-note">"Sem impostos" tira o ${esc(pctTxt)} (os valores de Contas).</p>
+        <dl class="pt-money">
+          <div><dt>Dinheiro</dt><dd class="num">${eur(her * keep)}</dd></div>
+          <div><dt>Gastos</dt><dd class="num">− ${eur(spent)}</dd></div>
+          <div class="tot"><dt>Total</dt><dd class="num ${her * keep - spent < 0 ? 'neg' : ''}">${eur(her * keep - spent)}</dd></div>
+        </dl>
+        <p class="muted pt-note">Dinheiro: a tua parte do mês sem impostos. Gastos: as despesas deste mês em Contas.</p>
       </section>
-      ${none.length ? `<section class="card fin-card" aria-label="Pacientes sem consultas">
+      <div class="pt-actions">
+        <button type="button" class="btn ghost" data-act="pt-paste">Colar do Excel</button>
+        <button type="button" class="btn ghost" data-act="clients">Editar lista</button>
+      </div>
+      ${withS.length ? '' : '<p class="muted">Ainda não há consultas neste mês. Usa + num paciente, marca consultas na agenda ou cola a tabela do Excel.</p>'}
+      ${group('Partilhadas com a colega', shared, true)}
+      ${group(shared.length ? 'Só tuas' : 'Com consultas', solo, false)}
+      ${none.length ? `<section class="card fin-card" aria-label="Sem consultas este mês">
         <h2>Sem consultas este mês (${none.length})</h2>
         <ul class="pt-list">${none.map(row).join('')}</ul>
       </section>` : ''}
       ${clients.length ? '' : '<button type="button" class="btn full" data-act="clients">+ Juntar pacientes</button>'}`;
+  }
+
+  async function planSet(k, patch) {
+    const plan = await getPlan(month);
+    plan.rows[k] = { ...(plan.rows[k] || {}), ...patch };
+    await store.save('settings', plan);
+  }
+
+  async function patientAction(act, k, d) {
+    const { rows } = await patientRows();
+    const r = rows.find(x => x.k === k);
+    if (!r) return;
+    if (act === 'pt-n') return planSet(k, { n: Math.max(0, r.n + d) });
+    if (act === 'pt-paid') {
+      const paid = !r.paid;
+      for (const a of r.appts) if (!a.prepaid && !!a.paid !== paid) await store.save(COL, { ...a, paid });
+      return planSet(k, { paid });
+    }
+    if (act === 'pt-book') return planSet(k, { book: BOOK[(BOOK.indexOf(r.book) + 1) % BOOK.length] });
+  }
+
+  /* Colar a tabela do mês, tal como está no Excel (colunas separadas por tabs):
+     Cliente · Valor total cliente · Valor Psi (parte dela) · Valor da colega · Nr consultas · Pago · Marcado */
+  function parseSheet(text) {
+    const out = [];
+    const num = s => {
+      const t = String(s || '').replace(/[€\s ]/g, '');
+      if (!/\d/.test(t)) return null;
+      return calc.parse(t.replace(/\.(?=\d{3}(?:\D|$))/g, ''));
+    };
+    text.split(/\r?\n/).forEach(line => {
+      const c = line.split('\t').map(x => x.trim());
+      const name = c[0];
+      if (!name || /^(total|cliente)\b/i.test(name) || /\d{4}$/.test(name)) return;
+      const total = num(c[1]), her = num(c[2]), col = num(c[3]), n = num(c[4]);
+      if (total == null && her == null) return;
+      const shared = col != null && col > 0;
+      out.push({
+        name, n: n == null ? 0 : Math.round(n),
+        mine: (shared ? her : (total ?? her)) || 0,
+        split: shared && total ? Math.round(col / total * 100) : 0,
+        paid: !!c[5] && !/^(0|n[aã]o)$/i.test(c[5]),
+        book: c[6] || '',
+      });
+    });
+    return out;
+  }
+
+  function pastePlan() {
+    const mLabel = new Date(month + '-01T12:00').toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
+    const sh = ui.sheet(`
+      <h2 class="sheet-title">Colar do Excel</h2>
+      <p class="muted">Copia as linhas dos pacientes da folha do mês (Cliente, Valor total, a tua parte, parte da colega, Nr consultas, Pago, Marcado) e cola aqui. Fica só neste telemóvel.</p>
+      <textarea class="field area" id="pp-text" rows="8" autocomplete="off"></textarea>
+      <p class="error" id="pp-err" hidden></p>
+      <button type="button" class="btn full" id="pp-go">Usar em ${esc(mLabel)}</button>`);
+    const $ = q => sh.el.querySelector(q);
+    $('#pp-go').addEventListener('click', async () => {
+      const lines = parseSheet($('#pp-text').value);
+      if (!lines.length) { $('#pp-err').textContent = 'Não encontrei linhas com nome e valores. Copia as colunas a partir do nome do paciente.'; $('#pp-err').hidden = false; return; }
+      const clients = await allClients();
+      const plan = await getPlan(month);
+      const seen = new Set();
+      for (const l of lines) {
+        const per = l.n > 0 ? l.mine / l.n : null;
+        const nn = norm(l.name);
+        // mesmo nome; senão, um nome que começa assim (ex.: "Maria" → "Maria Silva"), com o valor mais parecido
+        let cands = clients.filter(c => norm(c.name) === nn);
+        if (!cands.length) cands = clients.filter(c => norm(c.name).startsWith(nn + ' '));
+        if (cands.length > 1 && per != null) cands.sort((a, b) => Math.abs(a.price - per) - Math.abs(b.price - per));
+        let c = cands[0];
+        if (!c) {
+          if (per == null) continue;
+          c = await store.save('clients', { name: l.name.charAt(0).toUpperCase() + l.name.slice(1), price: r2(per), split: l.split });
+          clients.push(c);
+        } else if (l.split && !c.split) c = await store.save('clients', { ...c, split: l.split });
+        const prev = seen.has(c.id) ? plan.rows[c.id] : {};
+        plan.rows[c.id] = { n: (prev.n || 0) + l.n, paid: !!(l.paid || prev.paid), book: l.book || prev.book || '' };
+        seen.add(c.id);
+      }
+      await store.save('settings', plan);
+      sh.close();
+      rerender();
+    });
   }
 
   async function financeHTML() {
