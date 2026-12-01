@@ -1,0 +1,379 @@
+/* =========================================================
+   WORK: agenda de consultas
+   Vista diária e semanal. Cada consulta tem data, hora, nome
+   da pessoa e valor. Tocar numa consulta marca-a como realizada
+   (fica rosa bebé e mostra o valor ganho). Por baixo de cada
+   nome há três tarefas: confirmar o horário, pago e
+   "Nota de consulta a enviar". A vista "Pendentes" junta quem
+   falta confirmar, quem falta pagar e as notas por enviar.
+
+   PRIVACIDADE: os dados das consultas ficam só no telemóvel
+   (IndexedDB), tal como o resto da app. Nunca vão para o
+   repositório nem para nenhum servidor.
+   ========================================================= */
+window.DB = window.DB || {};
+
+DB.work = (function () {
+  const { store, calc, ui } = DB;
+  const { n0, esc, inputVal } = ui;
+  const COL = 'appointments';
+  const money = v => (v == null || Number.isNaN(v) ? '' : Number.isInteger(v) ? String(v) : v.toFixed(2).replace('.', ','));
+
+  let mode = 'semana';   // dia | semana | pendentes
+  let date = DB.todayKey();
+  let view = null;
+
+  const eur = v => new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', maximumFractionDigits: Number.isInteger(v) ? 0 : 2 }).format(v || 0);
+  const isoDay = key => ((DB.keyToDate(key).getDay() + 6) % 7) + 1;
+  const weekStart = key => DB.shiftKey(key, 1 - isoDay(key));
+  const byTime = (a, b) => (a.time || '').localeCompare(b.time || '') || a.client.localeCompare(b.client, 'pt');
+
+  async function inRange(from, to) {
+    const all = await store.all(COL);
+    return all.filter(a => a.date >= from && a.date <= to).sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b));
+  }
+
+  const totals = list => {
+    const done = list.filter(a => a.done);
+    return {
+      n: list.length, done: done.length,
+      earned: done.reduce((s, a) => s + (a.price || 0), 0),
+      expected: list.reduce((s, a) => s + (a.price || 0), 0),
+      notes: done.filter(a => !a.noteSent).length,
+      unconfirmed: list.filter(a => !a.confirmed && !a.done).length,
+      unpaid: list.filter(a => !a.paid && (a.done || a.confirmed)).length,
+    };
+  };
+
+  /* ---------- Render principal ---------- */
+  async function render(el) {
+    view = el;
+    const seg = [['dia', 'Dia'], ['semana', 'Semana'], ['pendentes', 'Pendentes']]
+      .map(([k, l]) => `<button type="button" data-act="mode" data-mode="${k}" aria-pressed="${mode === k}">${l}</button>`).join('');
+    const body = mode === 'dia' ? await dayHTML() : mode === 'semana' ? await weekHTML() : await pendingHTML();
+    view.innerHTML = `
+      <header class="top row-between"><div><p class="weekday">Agenda de consultas</p><h1>Work</h1></div>
+        <button type="button" class="btn ghost" data-act="clients">Pacientes</button></header>
+      <div class="seg" role="group" aria-label="Vista">${seg}</div>
+      ${DB.persistent ? '' : '<p class="demo-note">Pré-visualização: os dados não ficam guardados depois de fechar.</p>'}
+      ${body}
+      <button type="button" class="btn full" data-act="new">+ Nova consulta</button>
+      ${mode === 'pendentes' ? '' : '<p class="muted lib-hint">Toca numa consulta quando ela acontecer: fica rosa e conta o valor ganho. Os dados das consultas ficam só neste telemóvel.</p>'}`;
+    view.onclick = onClick;
+  }
+  const rerender = () => render(view);
+
+  /* Navegação ‹ › para dia ou semana (permite ir para o futuro) */
+  function nav(title, sub) {
+    return `
+      <div class="daynav">
+        <button type="button" class="icon-btn" data-act="prev" aria-label="Anterior">‹</button>
+        <div class="daynav-label"><b>${esc(title)}</b><span class="muted">${esc(sub)}</span></div>
+        <button type="button" class="icon-btn" data-act="next" aria-label="Seguinte">›</button>
+      </div>`;
+  }
+
+  function summaryHTML(t, label) {
+    return `
+      <section class="card work-sum" aria-label="Resumo ${esc(label)}">
+        <div class="work-sum-main">
+          <span class="muted">Ganho ${esc(label)}</span>
+          <b class="num">${eur(t.earned)}</b>
+          ${t.expected > t.earned ? `<span class="muted num">de ${eur(t.expected)} previstos</span>` : ''}
+        </div>
+        <dl class="work-kpis">
+          <div><dt>Realizadas</dt><dd class="num">${t.done} / ${t.n}</dd></div>
+          <div><dt>Por confirmar</dt><dd class="num">${t.unconfirmed}</dd></div>
+          <div><dt>Por pagar</dt><dd class="num">${t.unpaid}</dd></div>
+          <div><dt>Notas a enviar</dt><dd class="num">${t.notes}</dd></div>
+        </dl>
+      </section>`;
+  }
+
+  /* Uma tarefa com visto (confirmar horário, pago, nota enviada) */
+  const task = (a, field, on, off) => `
+    <button type="button" class="appt-task${a[field] ? ' on' : ''}" data-act="flag" data-field="${field}" data-id="${esc(a.id)}" aria-pressed="${!!a[field]}">
+      <span class="tick sm ${a[field] ? 'on' : ''}" aria-hidden="true"></span><span>${a[field] ? on : off}</span>
+    </button>`;
+
+  function apptHTML(a) {
+    return `
+      <li class="appt${a.done ? ' done' : ''}">
+        <button type="button" class="appt-main" data-act="toggle" data-id="${esc(a.id)}" aria-pressed="${!!a.done}">
+          <span class="appt-time num">${esc(a.time || '--:--')}</span>
+          <span class="appt-name"><b>${esc(a.client)}</b>
+            <span class="muted">${a.done ? 'Realizada' : 'Toca quando acontecer'}</span></span>
+          <span class="appt-val num">${a.done ? '+' + eur(a.price) : eur(a.price)}</span>
+        </button>
+        <div class="appt-foot">
+          <div class="appt-tasks">
+            ${task(a, 'confirmed', 'Horário confirmado', 'Confirmar horário')}
+            ${task(a, 'paid', 'Pago', 'Por pagar')}
+            ${task(a, 'noteSent', 'Nota de consulta enviada', 'Nota de consulta a enviar')}
+          </div>
+          <button type="button" class="link-btn" data-act="edit" data-id="${esc(a.id)}">Editar</button>
+        </div>
+      </li>`;
+  }
+
+  async function dayHTML() {
+    const list = await inRange(date, date);
+    const d = ui.longDate(DB.keyToDate(date)), today = DB.todayKey();
+    const title = date === today ? 'Hoje' : date === DB.shiftKey(today, 1) ? 'Amanhã' : date === DB.shiftKey(today, -1) ? 'Ontem' : d.weekday;
+    return `
+      ${nav(title, d.day)}
+      ${date !== today ? '<button type="button" class="link-btn" data-act="today">Voltar a hoje</button>' : ''}
+      ${summaryHTML(totals(list), 'no dia')}
+      <section class="card">
+        ${list.length ? `<ul class="appt-list">${list.map(apptHTML).join('')}</ul>`
+          : '<p class="muted">Sem consultas marcadas neste dia.</p>'}
+      </section>`;
+  }
+
+  async function weekHTML() {
+    const ws = weekStart(date), we = DB.shiftKey(ws, 6), today = DB.todayKey();
+    const list = await inRange(ws, we);
+    const fmt = k => DB.keyToDate(k).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' });
+    const title = ws === weekStart(today) ? 'Esta semana' : ws === DB.shiftKey(weekStart(today), 7) ? 'Próxima semana'
+      : ws === DB.shiftKey(weekStart(today), -7) ? 'Semana passada' : 'Semana';
+    const days = [];
+    for (let i = 0; i < 7; i++) {
+      const k = DB.shiftKey(ws, i), items = list.filter(a => a.date === k);
+      const t = totals(items);
+      const lbl = ui.longDate(DB.keyToDate(k));
+      // fim de semana sem consultas não aparece, para a lista ficar curta
+      if (!items.length && i >= 5) continue;
+      days.push(`
+        <section class="card work-day${k === today ? ' is-today' : ''}">
+          <div class="row-between">
+            <button type="button" class="work-day-head" data-act="open-day" data-date="${k}">
+              <b>${esc(lbl.weekday)}</b> <span class="muted">${esc(lbl.day)}</span></button>
+            ${t.n ? `<span class="pill num">${t.done ? eur(t.earned) : `${t.n} consulta${t.n > 1 ? 's' : ''}`}</span>` : ''}
+          </div>
+          ${items.length ? `<ul class="appt-list">${items.map(apptHTML).join('')}</ul>`
+            : `<button type="button" class="add-btn" data-act="new" data-date="${k}">+ Consulta</button>`}
+        </section>`);
+    }
+    return `
+      ${nav(title, `${fmt(ws)} – ${fmt(we)}`)}
+      ${ws !== weekStart(today) ? '<button type="button" class="link-btn" data-act="today">Voltar a esta semana</button>' : ''}
+      ${summaryHTML(totals(list), 'na semana')}
+      ${days.join('')}`;
+  }
+
+  /* ---------- PENDENTES ----------
+     Mensagens para confirmar horário: consultas das próximas 2 semanas ainda sem confirmação.
+     Por pagar: consultas confirmadas ou realizadas ainda sem pagamento.
+     Notas a enviar: consultas realizadas sem nota enviada. */
+  async function pendingHTML() {
+    const today = DB.todayKey(), all = await store.all(COL);
+    const sort = l => l.sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b));
+    const when = a => `${ui.shortDate(a.date)}${a.time ? ' · ' + a.time : ''}`;
+    const toConfirm = sort(all.filter(a => !a.confirmed && !a.done && a.date >= today && a.date <= DB.shiftKey(today, 13)));
+    const toPay = sort(all.filter(a => !a.paid && (a.done || a.confirmed)));
+    const notes = sort(all.filter(a => a.done && !a.noteSent));
+    const owed = toPay.reduce((s, a) => s + (a.price || 0), 0);
+    const row = (a, field, extra = '') => `<li>
+        <button type="button" class="pend-row" data-act="flag" data-field="${field}" data-id="${esc(a.id)}" aria-pressed="false">
+          <span class="tick sm" aria-hidden="true"></span>
+          <span class="pend-main"><b>${esc(a.client)}</b><span class="muted">${esc(when(a))}${extra}</span></span>
+          ${field === 'paid' ? `<span class="num pend-val">${eur(a.price)}</span>` : ''}
+        </button></li>`;
+    const block = (title, sub, list, field, empty, cls) => `
+      <section class="card pend ${cls}">
+        <div class="row-between"><h2>${title}</h2>${list.length ? `<span class="pill num">${sub}</span>` : ''}</div>
+        ${list.length ? `<ul class="pend-list">${list.map(a => row(a, field, field === 'paid' && !a.done ? ' · ainda não realizada' : '')).join('')}</ul>`
+          : `<p class="muted">${empty}</p>`}
+      </section>`;
+    return `
+      <p class="muted lib-hint">Toca no círculo quando estiver tratado: a pessoa sai desta lista.</p>
+      ${block('Confirmar horário', `${toConfirm.length}`, toConfirm, 'confirmed', 'Ninguém por confirmar nas próximas 2 semanas.', 'pend-blue')}
+      ${block('Por pagar', eur(owed), toPay, 'paid', 'Tudo pago.', 'pend-pink')}
+      ${block('Notas de consulta a enviar', `${notes.length}`, notes, 'noteSent', 'Todas as notas enviadas.', '')}`;
+  }
+
+  /* ---------- Ações ---------- */
+  async function onClick(e) {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const act = b.dataset.act, id = b.dataset.id;
+    if (act === 'mode') { mode = b.dataset.mode; return rerender(); }
+    if (act === 'prev' || act === 'next') { date = DB.shiftKey(date, (act === 'next' ? 1 : -1) * (mode === 'dia' ? 1 : 7)); return rerender(); }
+    if (act === 'today') { date = DB.todayKey(); return rerender(); }
+    if (act === 'open-day') { date = b.dataset.date; mode = 'dia'; return rerender(); }
+    if (act === 'clients') return clientsSheet();
+    if (act === 'new') return edit(null, b.dataset.date || (mode === 'dia' ? date : null));
+    if (act === 'edit') return edit(await store.get(COL, id));
+    if (act === 'toggle' || act === 'flag') {
+      const a = await store.get(COL, id);
+      if (!a) return;
+      const f = act === 'toggle' ? 'done' : b.dataset.field;
+      if (!['done', 'confirmed', 'paid', 'noteSent'].includes(f)) return;
+      a[f] = !a[f];
+      await store.save(COL, a);
+      return rerender();
+    }
+  }
+
+  /* ---------- PACIENTES (nome + valor por consulta) ---------- */
+  const allClients = async () => (await store.all('clients')).filter(c => !c.archived)
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt') || (a.price || 0) - (b.price || 0));
+  // nomes repetidos mostram o valor, para se distinguirem
+  const clientLabel = (c, list) => list.filter(x => x.name.trim().toLowerCase() === c.name.trim().toLowerCase()).length > 1
+    ? `${c.name} · ${eur(c.price)}` : c.name;
+
+  /* Lê linhas do tipo "Nome Apelido   € 38,50" (como numa folha de cálculo) */
+  function parseList(text) {
+    const out = [], bad = [];
+    text.split(/\r?\n/).forEach(line => {
+      const l = line.trim();
+      if (!l) return;
+      const m = l.match(/^(.*?)[\s;,\t]*€?\s*(\d+(?:[.,]\d{1,2})?)\s*€?\s*$/);
+      if (!m || !m[1].trim()) return bad.push(l);
+      const name = m[1].replace(/[\s;\t€-]+$/, '').trim();
+      out.push({ name: name.charAt(0).toUpperCase() + name.slice(1), price: calc.parse(m[2]) });
+    });
+    return { out, bad };
+  }
+
+  async function clientsSheet(msg) {
+    const list = await allClients();
+    const sh = ui.sheet(`
+      <h2 class="sheet-title">Pacientes</h2>
+      <p class="muted">Ficam só neste telemóvel. Ao marcar uma consulta, o valor preenche-se sozinho.</p>
+      ${msg ? `<p class="ok">${esc(msg)}</p>` : ''}
+      ${list.length ? `<ul class="lib-list plain">${list.map(c => `<li class="lib-item no-star">
+        <button type="button" class="lib-main row-between" data-cl="${esc(c.id)}">
+          <b>${esc(c.name)}</b><span class="num muted">${eur(c.price)}</span></button></li>`).join('')}</ul>`
+        : '<p class="muted">Ainda sem pacientes.</p>'}
+      <button type="button" class="btn full" data-cl-new>+ Paciente</button>
+      <details class="paste-box"${list.length ? '' : ' open'}>
+        <summary>Colar uma lista</summary>
+        <p class="muted">Uma pessoa por linha, com o nome e o valor (ex.: <i>Maria Silva € 38,50</i>). Podes copiar diretamente do Excel ou das Notas.</p>
+        <textarea class="field area" id="cl-paste" rows="6" autocomplete="off"></textarea>
+        <p class="error" id="cl-err" hidden></p>
+        <button type="button" class="btn ghost full" data-cl-import>Juntar à lista</button>
+      </details>`);
+    const $ = q => sh.el.querySelector(q);
+    sh.el.addEventListener('click', async e => {
+      const b = e.target.closest('[data-cl],[data-cl-new],[data-cl-import]');
+      if (!b) return;
+      if (b.hasAttribute('data-cl-new')) return clientEdit(null);
+      if (b.hasAttribute('data-cl')) return clientEdit(await store.get('clients', b.dataset.cl));
+      const { out, bad } = parseList($('#cl-paste').value);
+      if (!out.length) { $('#cl-err').textContent = 'Não encontrei nomes com valor. Confirma que cada linha tem o nome e o valor.'; $('#cl-err').hidden = false; return; }
+      // não duplica quem já existe com o mesmo nome e o mesmo valor
+      const have = new Set(list.map(c => c.name.trim().toLowerCase() + '|' + c.price));
+      let added = 0;
+      for (const c of out) {
+        const k = c.name.trim().toLowerCase() + '|' + c.price;
+        if (have.has(k)) continue;
+        have.add(k); added++;
+        await store.save('clients', c);
+      }
+      clientsSheet(`${added} paciente${added === 1 ? '' : 's'} acrescentado${added === 1 ? '' : 's'}.${bad.length ? ` ${bad.length} linha${bad.length === 1 ? '' : 's'} sem valor ficou de fora.` : ''}`);
+    });
+  }
+
+  function clientEdit(c) {
+    const sh = ui.sheet(`
+      <h2 class="sheet-title">${c ? 'Editar paciente' : 'Novo paciente'}</h2>
+      <form id="cl-form" novalidate>
+        <label class="lbl"><span>Nome</span><input class="field" id="cl-name" autocomplete="off" value="${c ? esc(c.name) : ''}"></label>
+        <label class="lbl"><span>Valor por consulta (€)</span><input class="field" id="cl-price" inputmode="decimal" autocomplete="off" value="${c ? money(c.price) : ''}"></label>
+        <p class="error" id="cl-err" hidden></p>
+        <div class="sheet-actions">
+          ${c ? '<button type="button" class="btn danger-ghost" id="cl-del">Eliminar</button>' : '<button type="button" class="btn ghost" id="cl-back">Cancelar</button>'}
+          <button type="submit" class="btn">Guardar</button>
+        </div>
+      </form>`);
+    const $ = q => sh.el.querySelector(q);
+    if (!c) { setTimeout(() => $('#cl-name').focus(), 250); $('#cl-back').addEventListener('click', () => clientsSheet()); }
+    // eliminar só tira da lista; as consultas já marcadas mantêm-se
+    else $('#cl-del').addEventListener('click', async () => { await store.save('clients', { ...c, archived: true }); clientsSheet(); });
+    $('#cl-form').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const name = $('#cl-name').value.trim(), price = calc.parse($('#cl-price').value);
+      const err = t => { $('#cl-err').textContent = t; $('#cl-err').hidden = false; };
+      if (!name) return err('Escreve o nome.');
+      if (!(price >= 0)) return err('Indica o valor (ex.: 38,50).');
+      await store.save('clients', { ...(c || {}), name, price });
+      clientsSheet();
+    });
+  }
+
+  async function edit(a, presetDate) {
+    const clients = await allClients();
+    const st = a || { date: presetDate || DB.todayKey(), time: '', client: '', price: '' };
+    const sel = a && a.clientId && clients.some(c => c.id === a.clientId) ? a.clientId : (a ? '__other' : '');
+    const sh = ui.sheet(`
+      <h2 class="sheet-title">${a ? 'Editar consulta' : 'Nova consulta'}</h2>
+      <form id="ap-form" novalidate>
+        ${clients.length ? `<label class="lbl"><span>Paciente</span>
+          <select class="field" id="ap-client">
+            <option value="" ${sel === '' ? 'selected' : ''} disabled>Escolher…</option>
+            ${clients.map(c => `<option value="${esc(c.id)}" ${sel === c.id ? 'selected' : ''}>${esc(clientLabel(c, clients))}</option>`).join('')}
+            <option value="__other" ${sel === '__other' ? 'selected' : ''}>Outra pessoa (escrever o nome)</option>
+          </select></label>` : ''}
+        <label class="lbl" id="ap-name-wrap" ${clients.length && sel !== '__other' ? 'hidden' : ''}><span>Nome</span>
+          <input class="field" id="ap-name" autocomplete="off" value="${esc(st.client)}"></label>
+        <div class="grid2 tight">
+          <label class="lbl"><span>Data</span><input class="field" type="date" id="ap-date" value="${esc(st.date)}"></label>
+          <label class="lbl"><span>Hora</span><input class="field" type="time" id="ap-time" value="${esc(st.time)}"></label>
+        </div>
+        <label class="lbl"><span>Valor da consulta (€)</span>
+          <input class="field" id="ap-price" inputmode="decimal" autocomplete="off" value="${st.price === '' ? '' : money(st.price)}"></label>
+        ${a ? '' : `<label class="lbl"><span>Repetir à mesma hora</span>
+          <select class="field" id="ap-rep">
+            <option value="1">Só esta vez</option>
+            <option value="4">Todas as semanas, durante 4 semanas</option>
+            <option value="8">Todas as semanas, durante 8 semanas</option>
+            <option value="12">Todas as semanas, durante 12 semanas</option>
+          </select></label>`}
+        <p class="error" id="ap-err" hidden></p>
+        <div class="sheet-actions">
+          ${a ? '<button type="button" class="btn danger-ghost" id="ap-del">Eliminar</button>' : '<button type="button" class="btn ghost" data-close>Cancelar</button>'}
+          <button type="submit" class="btn">Guardar</button>
+        </div>
+      </form>`);
+    const $ = q => sh.el.querySelector(q);
+    // ao escolher a pessoa, preenche o valor habitual
+    if (clients.length) $('#ap-client').addEventListener('change', () => {
+      const v = $('#ap-client').value, c = clients.find(c => c.id === v);
+      $('#ap-name-wrap').hidden = v !== '__other';
+      if (c) $('#ap-price').value = money(c.price);
+      if (v === '__other') $('#ap-name').focus();
+    });
+    if (a) $('#ap-del').addEventListener('click', async () => {
+      const ok = await ui.confirm('Eliminar consulta?', `${a.client}, ${ui.shortDate(a.date)}${a.time ? ' às ' + a.time : ''}.`);
+      if (ok) { await store.remove(COL, a.id); rerender(); }
+    });
+    $('#ap-form').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const err = t => { $('#ap-err').textContent = t; $('#ap-err').hidden = false; };
+      const v = clients.length ? $('#ap-client').value : '__other';
+      const c = clients.find(c => c.id === v);
+      const client = c ? c.name : $('#ap-name').value.trim();
+      const d = $('#ap-date').value, time = $('#ap-time').value;
+      const pv = $('#ap-price').value.trim(), price = pv === '' ? 0 : calc.parse(pv);
+      if (!client) return err(clients.length && !v ? 'Escolhe a pessoa.' : 'Escreve o nome.');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return err('Escolhe a data.');
+      if (!(price >= 0)) return err('O valor tem de ser um número (ex.: 38,50).');
+      const reps = a ? 1 : Number($('#ap-rep').value) || 1;
+      for (let i = 0; i < reps; i++) {
+        const k = DB.shiftKey(d, 7 * i), base = { client, clientId: c ? c.id : null, date: k, time, price };
+        await store.save(COL, i === 0 && a ? { ...a, ...base } : { ...base, done: false, confirmed: false, paid: false, noteSent: false });
+      }
+      date = d;
+      sh.close(); rerender();
+    });
+  }
+
+  /* Pequeno resumo para o ecrã Hoje (só se houver consultas hoje) */
+  async function todaySummary() {
+    const list = await inRange(DB.todayKey(), DB.todayKey());
+    return list.length ? { list, t: totals(list) } : null;
+  }
+
+  return { render, todaySummary, eur };
+})();
