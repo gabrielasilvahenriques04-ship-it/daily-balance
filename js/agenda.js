@@ -22,11 +22,11 @@ DB.agenda = (function () {
     { key: 'refeicao', label: 'Refeição', icon: '<path d="M3 12h18a9 9 0 0 1-18 0Z"/><path d="M9 8c0-1.5 1-2 1-3.5M13.5 8c0-1.5 1-2 1-3.5"/>' },
     { key: 'treino', label: 'Treino', icon: '<path d="M7 12h10"/><rect x="3.5" y="8" width="3.5" height="8" rx="1.2"/><rect x="17" y="8" width="3.5" height="8" rx="1.2"/>' },
     { key: 'trabalho', label: 'Trabalho', icon: '<rect x="3.5" y="7.5" width="17" height="12" rx="2.5"/><path d="M9 7.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5"/>' },
-    { key: 'estudo', label: 'Estudo', icon: '<path d="M4 5.5c3-1 5.5-.6 8 1.2 2.5-1.8 5-2.2 8-1.2v13c-3-1-5.5-.6-8 1.2-2.5-1.8-5-2.2-8-1.2Z"/><path d="M12 6.7v13"/>' },
+    { key: 'estudo', label: 'PhD', icon: '<path d="M4 5.5c3-1 5.5-.6 8 1.2 2.5-1.8 5-2.2 8-1.2v13c-3-1-5.5-.6-8 1.2-2.5-1.8-5-2.2-8-1.2Z"/><path d="M12 6.7v13"/>' },
     { key: 'habito', label: 'Hábito', icon: '<circle cx="12" cy="12" r="8.5"/><path d="m8.3 12.2 2.6 2.6 4.9-5.3"/>' },
     { key: 'viagem', label: 'Voo / viagem', icon: '<path d="M10.5 13.5 4 11l1.2-1.2 7.3.9 3.6-3.6a1.8 1.8 0 0 1 2.6 2.6l-3.6 3.6.9 7.3L14.8 21l-2.5-6.5-2.8 2.8.3 2.2-1 1-1.4-2.9L4.5 16.2l1-1 2.2.3Z"/>' },
     { key: 'cuidar', label: 'Cuidar de mim', icon: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/>' },
-    { key: 'outro', label: 'Outro', icon: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2"/>' },
+    { key: 'outro', label: 'To do', icon: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2"/>' },
   ];
   const kind = k => KINDS.find(x => x.key === k) || KINDS[KINDS.length - 1];
   const svg = p => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;

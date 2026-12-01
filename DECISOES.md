@@ -198,3 +198,4 @@
 ## "Já pagou" volta a não contar
 - Ela explicou: quem já pagou e remarcou não deve contar outra vez. "Já pagou" fica a 0 e fora do ganho; desfaz o PR #30 (settings "prepaid-v2" repõe 0).
 - Presente / Remarcado substituem "Confirmar horário" em cada consulta (Presente = realizada). Remarcadas não contam no dia/semana, em Pacientes nem nas notas; o bloco "Confirmar horário" saiu de Pendentes.
+- (Pedido novo) No plano, "Estudo" passa a chamar-se "PhD" e "Outro" passa a "To do" (mesmas cores e dados).
