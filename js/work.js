@@ -44,8 +44,8 @@ DB.work = (function () {
     return {
       n: list.length, done: done.length,
       earned: got.reduce((s, a) => s + (a.price || 0), 0),
-      paidN: list.filter(a => a.paid || a.prepaid).length,
-      payable: list.length,
+      paidN: list.filter(a => a.paid && !a.prepaid).length,
+      payable: list.filter(a => !a.prepaid).length,
       expected: list.reduce((s, a) => s + (a.price || 0), 0),
       notes: list.filter(needsNote).length,
       unconfirmed: list.filter(a => !a.confirmed && !a.done).length,
@@ -119,7 +119,7 @@ DB.work = (function () {
           <span class="appt-time num">${esc(a.time || '--:--')}</span>
           <span class="appt-name"><b>${esc(a.client)}</b>
             <span class="muted">${a.done ? 'Realizada' : 'Toca quando acontecer'}</span></span>
-          <span class="appt-val num">${a.prepaid ? `<span class="prepaid">Já pagou</span> +${eur(a.price)}` : a.done || a.paid ? '+' + eur(a.price) : eur(a.price)}</span>
+          <span class="appt-val num">${a.prepaid ? '<span class="prepaid">Já pagou</span>' : a.done || a.paid ? '+' + eur(a.price) : eur(a.price)}</span>
         </button>
         <div class="appt-foot">
           <div class="appt-tasks">
@@ -490,7 +490,8 @@ DB.work = (function () {
       for (let i = 0; i < reps; i++) {
         // só a primeira consulta é a remarcada (já paga); as repetições seguintes têm o valor normal da pessoa
         const pp = prepaid && i === 0;
-        const k = DB.shiftKey(d, 7 * i), base = { client, clientId: c ? c.id : null, date: k, time, price, prepaid: pp };
+        // "Já pagou" (remarcada): o dinheiro já entrou antes, por isso fica a 0 e não conta outra vez
+        const k = DB.shiftKey(d, 7 * i), base = { client, clientId: c ? c.id : null, date: k, time, price: pp ? 0 : price, prepaid: pp };
         if (pp) base.paid = true; else if (a && a.prepaid) base.paid = false;
         await store.save(COL, i === 0 && a ? { ...a, ...base } : { done: false, confirmed: false, paid: false, noteSent: false, ...base });
       }
@@ -772,16 +773,11 @@ DB.work = (function () {
      Na primeira vez, quem tem 38,50 € e ainda não tem partilha passa a ser da equipa (70/30).
      Depois escolhe-se à mão em "Quem é da equipa?". */
   const TEAM_SPLIT = 30;
-  /* "Já pagou" antigas ficaram com valor 0: passam a ter o valor do paciente, para contarem no ganho */
+  /* "Já pagou" (remarcada): já pago noutra altura, não conta no ganho. Desfaz a versão que lhes punha valor. */
   async function prepaidMigrate() {
-    if (await store.get('settings', 'prepaid-v1')) return;
-    const clients = await allClients();
-    for (const a of await store.all(COL)) {
-      if (!a.prepaid || (a.price || 0) > 0) continue;
-      const c = clientOf(a, clients);
-      if (c && c.price > 0) await store.save(COL, { ...a, price: c.price, paid: true });
-    }
-    await store.save('settings', { id: 'prepaid-v1', done: true });
+    if (await store.get('settings', 'prepaid-v2')) return;
+    for (const a of await store.all(COL)) if (a.prepaid && (a.price || 0) > 0) await store.save(COL, { ...a, price: 0, paid: true });
+    await store.save('settings', { id: 'prepaid-v2', done: true });
   }
   async function teamMigrate() {
     if (await store.get('settings', 'team-v1')) return;
