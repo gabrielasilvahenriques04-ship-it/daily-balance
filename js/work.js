@@ -448,8 +448,13 @@ DB.work = (function () {
     if (!a) setTimeout(() => $('#ap-name').focus(), 250);
     let chosen = a && a.clientId ? clients.find(c => c.id === a.clientId) || null : null;
     let priceTouched = !!a;   // ao editar, não muda o valor que já lá está
-    // remarcação já paga: não pede valor (não conta outra vez como ganho nem como dívida)
-    // "Já pagou": a consulta mantém o valor e conta logo como paga (e no ganho)
+    // "Já pagou" (remarcada, paga antes): fica a 0. Ao tirar o visto, volta o valor do paciente.
+    $('#ap-prepaid').addEventListener('change', () => {
+      if ($('#ap-prepaid').checked) return;
+      const v = calc.parse($('#ap-price').value || '0');
+      const c = chosen || clients.find(x => norm(x.name) === norm($('#ap-name').value));
+      if (!(v > 0) && c) { $('#ap-price').value = money(c.price); $('#ap-price-note').textContent = 'Valor da lista de pacientes (podes alterar).'; }
+    });
     $('#ap-price').addEventListener('input', () => { priceTouched = true; $('#ap-price-note').textContent = ''; });
     const pick = c => {
       chosen = c;
