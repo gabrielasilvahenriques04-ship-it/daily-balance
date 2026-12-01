@@ -460,3 +460,35 @@ a.card.tap[data-open="leitura"] { background: var(--pink-soft); border-color: va
 a.card.tap.steps-mini { display: grid; gap: 10px; background: var(--blue-soft); border-color: var(--blue-line); --track: #F3F8FB; }
 .steps-mini .steps-n { color: var(--ink); font-size: 18px; }
 .steps-mini .bar { height: 10px; }
+
+/* ===== Receitas, despensa e compras ===== */
+.seg-scroll { display: flex; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.seg-scroll::-webkit-scrollbar { display: none; }
+.seg-scroll button { flex: 0 0 auto; padding: 0 16px; }
+.section-row { padding: 6px 4px 0; align-items: center; }
+.section-row .section-title { padding: 0; }
+.sugg { display: grid; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); }
+.sugg-title { font-size: 15px; }
+.sugg-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sugg-actions .btn { font-size: 15px; padding: 0 10px; }
+.sugg-actions .btn:only-child { grid-column: 1 / -1; }
+.macro-line { font-size: 14px; color: var(--muted); }
+.macro-line b { color: var(--ink); }
+.ing-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.ing-list li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 15px; }
+.ing-mark { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; }
+.ing-list li.has .ing-mark, .ing-mark.has { background: var(--blue-soft); color: var(--ink); }
+.ing-list li.miss .ing-mark { background: var(--pink-soft); color: var(--brown); }
+.ing-list li.miss > span:nth-child(2) { color: var(--brown); }
+.recipe { display: grid; gap: 8px; }
+.recipe details summary { cursor: pointer; color: var(--brown); font-weight: 700; font-size: 15px; }
+.steps { white-space: pre-wrap; font-size: 15px; margin-top: 6px; }
+.shop-list { list-style: none; margin: 0; padding: 0; }
+.shop-list li { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--line); }
+.shop-list li:first-child { border-top: 0; }
+.shop-name { font-size: 15px; font-weight: 600; }
+.shop-name small { font-weight: 500; }
+.tick-btn { width: 40px; height: 40px; border: 0; background: none; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.ing-row { display: grid; grid-template-columns: minmax(0, 1fr) 90px auto 40px; gap: 8px; align-items: center; }
+.ing-name { font-weight: 600; font-size: 15px; }
+.field.area { min-height: 96px; resize: vertical; font: inherit; font-size: 16px; }

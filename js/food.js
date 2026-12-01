@@ -10,7 +10,7 @@ DB.food = (function () {
   const { n0, n1, esc, bar, ring, inputVal } = ui;
 
   let date = DB.todayKey();   // dia aberto no diário
-  let tab = 'diario';         // diario | biblioteca | objetivos
+  let tab = 'diario';         // diario | receitas | listas | biblioteca | objetivos
   let view = null;
 
   const mealLabel = key => (calc.MEALS.find(m => m.key === key) || {}).label || '';
@@ -63,17 +63,21 @@ DB.food = (function () {
   /* ---------- Render principal ---------- */
   async function render(el) {
     view = el;
-    const seg = [['diario', 'Diário'], ['biblioteca', 'Biblioteca'], ['objetivos', 'Objetivos']]
+    const seg = [['diario', 'Diário'], ['receitas', 'Receitas'], ['listas', 'Listas'], ['biblioteca', 'Biblioteca'], ['objetivos', 'Objetivos']]
       .map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${l}</button>`).join('');
     const head = `
       <header class="top"><h1>Alimentação</h1></header>
-      <div class="seg" role="group" aria-label="Secções">${seg}</div>
+      <div class="seg seg-scroll" role="group" aria-label="Secções">${seg}</div>
       ${DB.persistent ? '' : '<p class="demo-note">Pré-visualização: os dados não ficam guardados depois de fechar.</p>'}`;
-    const body = tab === 'diario' ? await diaryHTML() : tab === 'biblioteca' ? libraryHTML() : await goalsHTML();
+    const body = tab === 'diario' ? await diaryHTML() : tab === 'biblioteca' ? libraryHTML()
+      : tab === 'receitas' || tab === 'listas' ? await DB.kitchen.html(tab, date) : await goalsHTML();
     view.innerHTML = head + body;
     view.onclick = onClick;
     if (tab === 'biblioteca') await bindLibrary();
     if (tab === 'objetivos') bindGoals();
+    if (tab === 'receitas' || tab === 'listas') DB.kitchen.bind(view, rerender);
+    const active = view.querySelector('.seg-scroll [aria-pressed=true]');
+    if (active) active.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
   const rerender = () => render(view);
 
@@ -364,6 +368,7 @@ DB.food = (function () {
     if (!t) return;
     if (t.dataset.tab) { tab = t.dataset.tab; return rerender(); }
     const id = t.dataset.id;
+    if (t.dataset.act.startsWith('k-')) return DB.kitchen.onAct(t, date, rerender);
     switch (t.dataset.act) {
       case 'prev': date = DB.shiftKey(date, -1); return rerender();
       case 'next': if (date < DB.todayKey()) date = DB.shiftKey(date, 1); return rerender();
@@ -384,5 +389,6 @@ DB.food = (function () {
     }
   }
 
-  return { render, energyCard };
+  const goTo = which => { tab = which; };
+  return { render, energyCard, foodForm, sortFoods, macroKcal100, per100Of, norm, goTo };
 })();

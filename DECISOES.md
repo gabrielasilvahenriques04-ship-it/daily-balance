@@ -61,3 +61,10 @@
 - Objetivo diário de passos (inicial 10 000, alterável); registo manual do total do dia
   (uma PWA não consegue ler a app Saúde nem o Google Fit).
 - Conta no indicador geral, no calendário e nos desafios a partir do dia em que foi acrescentado.
+
+## Receitas, despensa e lista de compras (dez. 2026)
+- Despensa = alimentos da biblioteca marcados "tenho em casa".
+- Lista de compras: itens livres ou da biblioteca; ao marcar como comprado, o alimento passa para a despensa.
+- Sugestões: combinações da despensa com gramas calculadas para o que falta do dia
+  (dividido pelas refeições ainda sem registo). Não escrevem modos de preparação (exigiria IA + servidor).
+- "Quero fazer" numa receita/sugestão passa os ingredientes em falta para a lista de compras.

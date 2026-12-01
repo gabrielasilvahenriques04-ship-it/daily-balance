@@ -12,6 +12,7 @@ daily-balance/
 ├── js/calc.js            Cálculos: macros proporcionais aos gramas, 4/4/9 kcal, % energia, volume de treino, semanas
 ├── js/ui.js              Componentes visuais: anéis, barras, painéis, confirmações, datas e números em pt-PT
 ├── js/food.js            Alimentação: diário por refeição, biblioteca de alimentos, objetivos
+├── js/kitchen.js         Receitas, sugestões para o objetivo, despensa e lista de compras
 ├── js/habits.js          Hábitos: personalizados (dias da semana, com tempo), água, leitura; estado de cada dia
 ├── js/seed-plans.js      Os planos de treino iniciais (carregados uma vez por dispositivo)
 ├── js/challenges.js      Desafios de 30 dias e jardim (flores, flores murchas, flor especial)
