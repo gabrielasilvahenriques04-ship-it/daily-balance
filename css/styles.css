@@ -1095,3 +1095,20 @@ html.bg-branco .habits, html.bg-branco .fin-kpi.bal { color: #FFF8D5; }
 .bg-switch { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 0 0; }
 .bg-switch button { border: 1px solid var(--pink-line); background: var(--card); color: var(--brown); border-radius: 99px; padding: 6px 14px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .bg-switch button[aria-pressed="true"] { background: var(--brown); border-color: var(--brown); color: #FFF8D5; }
+
+/* Cores do plano (escolha da Gabriela): azul consultas, amarelo refeições,
+   rosa cuidado pessoal e voos, bordô hábitos (e treino). O resto fica neutro. */
+.plan-row { --k: #CDBFB8; --k-soft: #F7F3F1; }
+.plan-row[data-color="consulta"] { --k: #7FB0CC; --k-soft: #E6F0F7; }
+.plan-row[data-color="refeicao"] { --k: #E2B93B; --k-soft: #FBF3D6; }
+.plan-row[data-color="cuidar"], .plan-row[data-color="viagem"] { --k: #E098AC; --k-soft: #FBE6EC; }
+.plan-row[data-color="habito"], .plan-row[data-color="treino"] { --k: #68002C; --k-soft: #F5E1E8; }
+.plan-list { display: grid; gap: 6px; }
+.plan-row { border-top: 0; background: var(--k-soft); border-left: 4px solid var(--k); border-radius: 12px; padding: 6px 8px 6px 6px; }
+.plan-row .plan-ico { color: var(--k); }
+.plan-row .plan-tick { border-color: var(--k); }
+.plan-row .plan-tick.on { background: var(--k); border-color: var(--k); }
+.plan-row[data-color="refeicao"] .plan-tick.on::after { border-color: #441910; }
+.plan-row.done { opacity: .75; }
+.hgrid-dot { border-color: #E8C3CF; }
+.hgrid-dot.on { background: var(--brown); border-color: var(--brown); }

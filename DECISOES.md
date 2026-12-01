@@ -160,3 +160,8 @@
 
 ## Cor do fundo (dez. 2026)
 - Opção no fim do ecrã Hoje: Fundo Creme (por defeito) ou Branco. Guardada só neste telemóvel (localStorage "db-fundo").
+- (Pedido novo) O fundo Branco passa a ser o padrão; Creme continua disponível.
+
+## Cores do plano Hoje/Amanhã (dez. 2026)
+- Azul: consultas de psicologia. Amarelo: refeições. Rosa: cuidar de mim e voos/viagens. Bordô: hábitos (e treino, palpite nosso).
+- Estudo, trabalho e outro ficam neutros. Novos tipos: "Hábito" e "Voo / viagem". A grelha "Hábitos da semana" passa a bordô.

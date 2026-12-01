@@ -8,7 +8,7 @@
   const view = document.getElementById('view');
 
   /* Cor do fundo (Creme ou Branco): escolha guardada só neste telemóvel */
-  const theme = () => { try { return localStorage.getItem('db-fundo') || 'creme'; } catch (e) { return 'creme'; } };
+  const theme = () => { try { return localStorage.getItem('db-fundo') || 'branco'; } catch (e) { return 'branco'; } };
   function setTheme(t) {
     try { localStorage.setItem('db-fundo', t); } catch (e) {}
     document.documentElement.classList.toggle('bg-branco', t === 'branco');
@@ -187,8 +187,8 @@
 
       <div class="bg-switch" role="group" aria-label="Cor do fundo">
         <span class="muted">Fundo</span>
-        <button type="button" data-bg="creme" aria-pressed="${theme() !== 'branco'}">Creme</button>
-        <button type="button" data-bg="branco" aria-pressed="${theme() === 'branco'}">Branco</button>
+        <button type="button" data-bg="creme" aria-pressed="${theme() === 'creme'}">Creme</button>
+        <button type="button" data-bg="branco" aria-pressed="${theme() !== 'creme'}">Branco</button>
       </div>
     `;
     view.querySelector('.bg-switch').addEventListener('click', e => {
