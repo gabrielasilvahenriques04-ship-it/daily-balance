@@ -1195,3 +1195,11 @@ div.pt-name { cursor: default; }
 .pr-btn:focus-visible { outline: 2px solid var(--brown); outline-offset: 2px; }
 .appt.resched { opacity: .7; }
 .appt.resched .appt-val { text-decoration: line-through; }
+
+/* Tarefas dentro das caixas dos dias */
+.plan-row[data-color="tarefa"] { --k: #B9A6C9; --k-soft: #F3EEF7; }
+.plan-task .late { color: #C65A46; font-weight: 700; }
+.plan-row.plan-task { grid-template-columns: 30px minmax(0, 1fr) auto; }
+.plan-task .cat-tag { justify-self: end; font-size: 11px; padding: 1px 7px; white-space: nowrap; }
+.plan-task .cat-tag::before { width: 6px; height: 6px; flex: none; }
+.plan-tasks-link { display: block; margin-top: 10px; font-size: 13px; font-weight: 600; color: var(--brown); text-decoration: none; }

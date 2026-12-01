@@ -310,5 +310,5 @@ DB.todos = (function () {
     });
   }
 
-  return { render, flowers, flowerHTML, todayCardHTML, bindToday, CATS };
+  return { render, flowers, flowerHTML, todayCardHTML, bindToday, CATS, toggle, edit, isLate, cat };
 })();
