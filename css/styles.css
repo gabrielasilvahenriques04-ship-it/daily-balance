@@ -508,6 +508,9 @@ a.card.tap.steps-mini { display: grid; gap: 10px; background: var(--blue-soft); 
 a.card.tap.whoop-mini { display: grid; gap: 10px; background: var(--pink-soft); border-color: var(--pink-line); --track: #FFF1F4; }
 .whoop-mini .bar { height: 10px; }
 .whoop-mini b { color: var(--ink); font-size: 17px; }
+.rec-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.how-list { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 15px; }
+.whoop-card .link-btn { justify-self: start; }
 .whoop-tag { font-size: 13px; color: var(--brown); background: var(--pink-soft); border-radius: 10px; padding: 6px 10px; justify-self: start; }
 .recipe-photo { display: block; width: calc(100% + 36px); margin: -18px -18px 4px; aspect-ratio: 16 / 10; object-fit: cover; border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; background: var(--pink-soft); }
 

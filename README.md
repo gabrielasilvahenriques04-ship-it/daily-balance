@@ -18,6 +18,7 @@ daily-balance/
 ├── js/challenges.js      Desafios de 30 dias e jardim (flores, flores murchas, flor especial)
 ├── js/stats.js           Estatísticas (semana/mês), calendário, cópia de segurança, restauro e CSV
 ├── js/whoop.js           Ligação à WHOOP: sono, strain, passos e treinos (sincronização)
+├── js/whoop-import.js    Importar a exportação da WHOOP (.zip ou .csv enviados por email): sono, recuperação, strain, treinos
 ├── js/whoop-config.js    Endereço do servidor da WHOOP na Cloudflare
 ├── servidor-whoop/       Código do pequeno servidor (Cloudflare Worker) que liga à WHOOP
 ├── privacidade.html      Política de privacidade (pedida pela WHOOP)
@@ -41,3 +42,9 @@ Os dados ficam guardados só no telemóvel (IndexedDB). Em **Estatísticas → C
 Em **Alimentação → Receitas → Importar** escolhe um ficheiro `.json` de receitas (por exemplo, o das receitas de um ebook).
 O ficheiro fica só contigo (guarda-o no iCloud); não faz parte da app nem deste repositório.
 Importar o mesmo ficheiro outra vez atualiza as receitas, sem as duplicar.
+
+## Importar dados da WHOOP
+
+Em **Hábitos → WHOOP → Importar ficheiro da WHOOP** escolhe o `.zip` que a WHOOP envia por email
+(ou os ficheiros `.csv` lá de dentro). Para o pedir: app WHOOP → More → App Settings → Data Export → Create Export.
+Os dados ficam só no telemóvel; importar outra vez atualiza os dias, sem duplicar.
