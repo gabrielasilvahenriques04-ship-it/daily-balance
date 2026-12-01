@@ -70,11 +70,12 @@ DB.kitchen = (function () {
     // Proteína: ≥ 30 % da energia e ≥ 5 g por 100 g (inclui iogurte grego e leguminosas,
     // mas não legumes como espinafres). Cada alimento entra numa só função,
     // para não aparecer duas vezes na mesma opção.
+    // Quando o alimento tem "tipo", é esse que decide (fruta, laticínios e "outros" não entram).
     const isP = x => x.k.p >= 0.3 && x.f.protein >= 5;
-    const P = cls.filter(x => isP(x)).map(x => x.f);
-    const C = cls.filter(x => !isP(x) && x.k.c >= 0.5 && x.k.kcal > 60).map(x => x.f);
-    const Fa = cls.filter(x => !isP(x) && x.k.f >= 0.6).map(x => x.f);
-    const V = cls.filter(x => !isP(x) && x.k.kcal <= 60 && x.k.c < 0.9).map(x => x.f);
+    const role = x => x.f.tipo ? ({ 'Proteínas': 'P', 'Leguminosas': 'P', 'Hidratos': 'C', 'Gorduras': 'F', 'Legumes': 'V' }[x.f.tipo] || null)
+      : isP(x) ? 'P' : x.k.c >= 0.5 && x.k.kcal > 60 ? 'C' : x.k.f >= 0.6 ? 'F' : x.k.kcal <= 60 && x.k.c < 0.9 ? 'V' : null;
+    const by = r => cls.filter(x => role(x) === r).map(x => x.f);
+    const P = by('P'), C = by('C'), Fa = by('F'), V = by('V');
     if (!P.length) return { error: 'protein' };
     const out = [];
     let vi = 0;

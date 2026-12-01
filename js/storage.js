@@ -127,4 +127,5 @@ DB.init = async function () {
   if (st.stepsGoal == null) await DB.store.save('settings', { ...st, stepsGoal: 10000, stepsSince: DB.todayKey() });
   if (DB.seedPlans) await DB.seedPlans();
   if (DB.mergeFemoral) await DB.mergeFemoral();
+  if (DB.seedFoods) await DB.seedFoods();
 };
