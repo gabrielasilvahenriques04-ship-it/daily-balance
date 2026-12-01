@@ -51,6 +51,12 @@
         <p class="muted">${proteinLeft > 0 ? `Faltam <b class="num">${n0(proteinLeft)} g</b> para o objetivo` : 'Objetivo atingido'}</p>
       </section>
 
+      <a class="card tap steps-mini" href="#habitos" data-open="passos" aria-label="Passos">
+        <div class="row-between"><h2>Passos</h2>
+          <span class="num muted"><b class="steps-n">${n0(st.steps)}</b> / ${n0(settings.stepsGoal || 10000)}</span></div>
+        ${bar(st.steps, settings.stepsGoal || 10000, st.steps >= (settings.stepsGoal || 10000) ? 'var(--brown)' : 'var(--blue)')}
+      </a>
+
       <div class="grid2">
         <a class="card mini tap" href="#habitos" data-open="agua" aria-label="Água">
           <h2>Água</h2>

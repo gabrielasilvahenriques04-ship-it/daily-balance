@@ -44,10 +44,11 @@ DB.habits = (function () {
   }
 
   async function dayStatus(key) {
-    const [settings, food, workouts, water, reading, books, habits, logs] = await Promise.all([
+    const [settings, food, workouts, water, reading, books, habits, logs, stepsRec] = await Promise.all([
       store.get('settings', 'goals'), store.byDate('foodEntries', key), store.byDate('workouts', key),
       store.byDate('water', key), store.byDate('reading', key), store.all('books'),
-      store.all('habits'), store.byDate('habitLogs', key)]);
+      store.all('habits'), store.byDate('habitLogs', key), store.get('steps', 'steps:' + key)]);
+    const steps = stepsRec ? stepsRec.steps : 0;
     const t = calc.total(food);
     const waterMl = water.reduce((s, w) => s + w.ml, 0);
     const rd = readingDay(reading, books);
@@ -56,6 +57,8 @@ DB.habits = (function () {
     const items = [
       { key: 'protein', label: 'Proteína', done: t.protein >= settings.nutrition.protein, counts: true },
       { key: 'water', label: 'Água', done: waterMl >= settings.waterMl, counts: true },
+      // os passos só contam a partir do dia em que a funcionalidade foi acrescentada
+      { key: 'steps', label: 'Passos', done: steps >= (settings.stepsGoal || 10000), counts: !settings.stepsSince || key >= settings.stepsSince },
       { key: 'training', label: workouts.length ? 'Treino' : 'Treino · descanso', done: workouts.length > 0, counts: workouts.length > 0 },
       { key: 'reading', label: hasBooks ? 'Leitura' : 'Leitura · sem livro', done: rd.met, counts: hasBooks },
       ...habits.filter(h => appliesOn(h, key)).sort((a, b) => a.name.localeCompare(b.name, 'pt')).map(h => ({
@@ -63,7 +66,7 @@ DB.habits = (function () {
     ];
     const counted = items.filter(i => i.counts);
     return { items, done: counted.filter(i => i.done).length, total: counted.length,
-      t, settings, workouts, waterMl, reading: rd, books: books.filter(b => !b.archived) };
+      t, settings, workouts, waterMl, steps, reading: rd, books: books.filter(b => !b.archived) };
   }
 
   /* ---------- Render principal ---------- */
@@ -104,7 +107,16 @@ DB.habits = (function () {
         <span class="tick ${done ? 'on' : ''}" aria-hidden="true"></span>
         <span class="habit-main"><b>${esc(h.name)}</b><span class="muted">${done ? 'Feito' : 'Toca para marcar como feito'}</span></span></button></li>`;
     };
+    const [settings, stepsRec] = await Promise.all([store.get('settings', 'goals'), store.get('steps', 'steps:' + date)]);
+    const steps = stepsRec ? stepsRec.steps : 0, sGoal = settings.stepsGoal || 10000;
     return `
+      <section class="card steps-card">
+        <div class="row-between"><h2>Passos</h2>
+          <button type="button" class="link-btn" data-act="steps-goal">Objetivo: ${n0(sGoal)} · alterar</button></div>
+        <p class="protein-figure"><span class="num">${n0(steps)}</span><small> / ${n0(sGoal)}</small></p>
+        ${ui.bar(steps, sGoal, steps >= sGoal ? 'var(--brown)' : 'var(--blue)')}
+        <button type="button" class="btn ghost full" data-act="steps-edit">${stepsRec ? 'Atualizar passos' : 'Registar passos'}</button>
+      </section>
       <section class="card">
         <h2>Hábitos do dia</h2>
         ${today.length ? `<ul class="habit-rows">${today.map(row).join('')}</ul>`
@@ -121,7 +133,7 @@ DB.habits = (function () {
           </button></li>`).join('')}</ul>
       </section>` : ''}
       ${await monthCalendarHTML(calMonth, date)}
-      <p class="muted lib-hint">Proteína, água, treino e leitura contam sempre no indicador do ecrã Hoje; os hábitos acima juntam-se a eles nos dias escolhidos.</p>`;
+      <p class="muted lib-hint">Proteína, água, passos, treino e leitura contam sempre no indicador do ecrã Hoje; os hábitos acima juntam-se a eles nos dias escolhidos.</p>`;
   }
 
 
@@ -169,6 +181,51 @@ DB.habits = (function () {
         <p class="cal-legend"><i class="lg c-red"></i>0–1 <i class="lg c-orange"></i>2–3 <i class="lg c-yellow"></i>4 <i class="lg c-green"></i>5+ objetivos cumpridos</p>
         <p class="muted axis-note">Toca num dia para o abrir. O dia de hoje ainda está a decorrer.</p>
       </section>`;
+  }
+
+  /* ---------- PASSOS ---------- */
+  async function stepsEdit() {
+    const rec = await store.get('steps', 'steps:' + date);
+    const sh = ui.sheet(`
+      <h2 class="sheet-title">Passos</h2>
+      <p class="muted">Vê o total do dia na app Saúde (iPhone) ou no Google Fit e escreve-o aqui.</p>
+      <form id="st-form" novalidate>
+        <label class="lbl"><span>Passos neste dia</span>
+          <input class="field" id="st-n" inputmode="numeric" autocomplete="off" value="${rec ? rec.steps : ''}"></label>
+        <p class="error" id="st-err" hidden></p>
+        <div class="sheet-actions">
+          ${rec ? '<button type="button" class="btn danger-ghost" id="st-del">Apagar</button>' : '<button type="button" class="btn ghost" data-close>Cancelar</button>'}
+          <button type="submit" class="btn">Guardar</button>
+        </div>
+      </form>`);
+    const $ = q => sh.el.querySelector(q);
+    setTimeout(() => $('#st-n').focus(), 250);
+    if (rec) $('#st-del').addEventListener('click', async () => { await store.remove('steps', rec.id); sh.close(); rerender(); });
+    $('#st-form').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const v = calc.parse($('#st-n').value.replace(/\s/g, '').replace(/\./g, ''));
+      if (!(v >= 0) || !Number.isInteger(v)) { $('#st-err').textContent = 'Indica o número de passos (número inteiro).'; $('#st-err').hidden = false; return; }
+      await store.save('steps', { ...(rec || {}), id: 'steps:' + date, date, steps: v });
+      sh.close(); rerender();
+    });
+  }
+
+  async function stepsGoal() {
+    const s = await store.get('settings', 'goals');
+    const sh = ui.sheet(`
+      <h2 class="sheet-title">Objetivo diário de passos</h2>
+      <form id="sg-form" novalidate>
+        <label class="lbl"><span>Passos por dia</span><input class="field" id="sg-n" inputmode="numeric" value="${s.stepsGoal || 10000}"></label>
+        <p class="error" id="sg-err" hidden></p>
+        <div class="sheet-actions"><button type="button" class="btn ghost" data-close>Cancelar</button><button type="submit" class="btn">Guardar</button></div>
+      </form>`);
+    const $ = q => sh.el.querySelector(q);
+    $('#sg-form').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const v = calc.parse($('#sg-n').value.replace(/\s/g, '').replace(/\./g, ''));
+      if (!(v > 0)) { $('#sg-err').textContent = 'Indica um objetivo maior que zero.'; $('#sg-err').hidden = false; return; }
+      await store.save('settings', { ...s, stepsGoal: Math.round(v) }); sh.close(); rerender();
+    });
   }
 
   async function toggleHabit(id) {
@@ -493,6 +550,8 @@ DB.habits = (function () {
       case 'next': if (date < DB.todayKey()) date = DB.shiftKey(date, 1); return rerender();
       case 'today': date = DB.todayKey(); return rerender();
       case 'habit-toggle': return toggleHabit(id);
+      case 'steps-edit': return stepsEdit();
+      case 'steps-goal': return stepsGoal();
       case 'cal-prev': { const [y, m] = calMonth.split('-').map(Number); const d = new Date(y, m - 2, 1); calMonth = DB.todayKey(d).slice(0, 7); return rerender(); }
       case 'cal-next': { const [y, m] = calMonth.split('-').map(Number); const d = new Date(y, m, 1); if (DB.todayKey(d).slice(0, 7) <= DB.todayKey().slice(0, 7)) calMonth = DB.todayKey(d).slice(0, 7); return rerender(); }
       case 'cal-day': date = t.dataset.date; await rerender(); return window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -512,7 +571,7 @@ DB.habits = (function () {
   }
 
   /* Abrir diretamente uma secção (usado pelos atalhos do ecrã Hoje) */
-  const open = which => { tab = which; date = DB.todayKey(); };
+  const open = which => { tab = which === 'passos' ? 'habitos' : which; date = DB.todayKey(); };
   /* Abrir um dia concreto na secção Hábitos (usado pelo calendário das Estatísticas) */
   const openDay = key => { tab = 'habitos'; date = key; calMonth = key.slice(0, 7); };
 

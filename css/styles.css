@@ -453,3 +453,10 @@ a.card.tap[data-open="leitura"] { background: var(--pink-soft); border-color: va
 
 /* Jardim com céu Crystal Blue */
 .garden { background: linear-gradient(to bottom, var(--blue) 0, var(--blue-soft) 55%, #FDF3CF calc(100% - 14px), #8A5A45 calc(100% - 14px), #6E4030 100%); }
+
+/* ===== Passos ===== */
+.steps-card { display: grid; gap: 10px; background: var(--blue-soft); border-color: var(--blue-line); --track: #F3F8FB; }
+.steps-card .btn.ghost { background: #fff; border-color: var(--blue-line); }
+a.card.tap.steps-mini { display: grid; gap: 10px; background: var(--blue-soft); border-color: var(--blue-line); --track: #F3F8FB; }
+.steps-mini .steps-n { color: var(--ink); font-size: 18px; }
+.steps-mini .bar { height: 10px; }

@@ -56,3 +56,8 @@
 - Lemon Icing #FFF8D5 (fundo), Beet Red #68002C (principal), Sea Pink #E098AC (apoio),
   Rum Raisin #441910 (texto), Crystal Blue #A6C9DD (água).
 - As cores do calendário (vermelho/laranja/amarelo/verde) mantêm-se, porque têm significado.
+
+## Passos (dez. 2026)
+- Objetivo diário de passos (inicial 10 000, alterável); registo manual do total do dia
+  (uma PWA não consegue ler a app Saúde nem o Google Fit).
+- Conta no indicador geral, no calendário e nos desafios a partir do dia em que foi acrescentado.

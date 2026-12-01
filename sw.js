@@ -1,6 +1,6 @@
 /* Service worker: guarda os ficheiros da app no telemóvel para que
    abra rapidamente e funcione sem internet. */
-const VERSION = 'db-v1.1.1';
+const VERSION = 'db-v1.2.0';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/styles.css',
   './js/storage.js', './js/calc.js', './js/seed-plans.js', './js/ui.js', './js/food.js', './js/training.js', './js/habits.js', './js/challenges.js', './js/stats.js', './js/app.js',

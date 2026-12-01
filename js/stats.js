@@ -26,6 +26,7 @@ DB.stats = (function () {
       return {
         k, hasFood: food.length > 0, t,
         water: (D.water[k] || []).reduce((s, x) => s + x.ml, 0), hasWater: (D.water[k] || []).length > 0,
+        steps: D.steps[k] ? D.steps[k][0].steps : 0, hasSteps: !!D.steps[k],
         sessions: w.length, minutes: w.reduce((s, x) => s + (x.durationMin || 0), 0), volume: w.reduce((s, x) => s + calc.workoutVolume(x), 0),
         workouts: w, pages: rd.byBook.reduce((s, b) => s + b.pages, 0), readMin: rd.byBook.reduce((s, b) => s + b.minutes, 0),
         read: rd.any, readMet: rd.met,
@@ -41,6 +42,8 @@ DB.stats = (function () {
       proteinMet: fd.filter(r => r.t.protein >= g.protein).length,
       share: fd.length ? calc.energyShare({ protein: avg(fd.map(r => r.t.protein)), carbs: avg(fd.map(r => r.t.carbs)),
         fat: avg(fd.map(r => r.t.fat)), kcalMacros: avg(fd.map(r => r.t.kcalMacros)) }) : null,
+      steps: avg(rows.filter(r => r.hasSteps).map(r => r.steps)),
+      stepsMet: rows.filter(r => r.steps >= (D.settings.stepsGoal || 10000)).length,
       water: avg(wd.map(r => r.water)), waterMet: rows.filter(r => r.water >= D.settings.waterMl).length,
       sessions: rows.reduce((s, r) => s + r.sessions, 0), minutes: rows.reduce((s, r) => s + r.minutes, 0),
       volume: rows.reduce((s, r) => s + r.volume, 0),
@@ -50,11 +53,11 @@ DB.stats = (function () {
   }
 
   async function loadData() {
-    const [settings, food, workouts, water, reading, books] = await Promise.all([
+    const [settings, food, workouts, water, reading, books, steps] = await Promise.all([
       store.get('settings', 'goals'), store.all('foodEntries'), store.all('workouts'),
-      store.all('water'), store.all('reading'), store.all('books')]);
+      store.all('water'), store.all('reading'), store.all('books'), store.all('steps')]);
     return { settings, books, allWorkouts: workouts,
-      food: groupBy(food), workouts: groupBy(workouts), water: groupBy(water), reading: groupBy(reading) };
+      food: groupBy(food), workouts: groupBy(workouts), water: groupBy(water), reading: groupBy(reading), steps: groupBy(steps) };
   }
 
   /* Diferença face ao período anterior */
@@ -107,6 +110,7 @@ DB.stats = (function () {
         <div class="kpi"><span>Energia média</span><b class="num">${cur.kcal == null ? '—' : n0(cur.kcal) + ' kcal'}</b>${delta(cur.kcal, prev.kcal, ' kcal')}</div>
         <div class="kpi"><span>Proteína média</span><b class="num">${cur.protein == null ? '—' : n0(cur.protein) + ' g'}</b>${delta(cur.protein, prev.protein, ' g')}</div>
         <div class="kpi"><span>Água média</span><b class="num">${cur.water == null ? '—' : n1(cur.water / 1000) + ' L'}</b>${delta(cur.water == null ? null : cur.water / 1000, prev.water == null ? null : prev.water / 1000, ' L', 1)}</div>
+        <div class="kpi"><span>Passos médios</span><b class="num">${cur.steps == null ? '—' : n0(cur.steps)}</b>${delta(cur.steps, prev.steps, '')}</div>
         <div class="kpi"><span>Treinos</span><b class="num">${cur.sessions} · ${n0(cur.minutes)} min</b>${delta(cur.sessions, prev.sessions, '')}</div>
         <div class="kpi"><span>Dias com leitura</span><b class="num">${cur.readDays} de ${period}</b>${delta(cur.readDays, prev.readDays, '')}</div>
         <div class="kpi"><span>Objetivos por dia</span><b class="num">${goalsAvg == null ? '—' : n1(goalsAvg)}</b><span class="delta">média de objetivos cumpridos</span></div>
@@ -128,6 +132,13 @@ DB.stats = (function () {
         <h2>Água</h2>
         <p class="muted">${cur.water == null ? 'Sem registos de água.' : `Média de <b class="num">${n1(cur.water / 1000)} L</b> nos dias com registo · objetivo cumprido em <b class="num">${cur.waterMet}</b> de ${period} dias.`}</p>
         ${ui.columns(cur.rows.map((r, i) => ({ label: label(r.k, i, period), value: r.water / 1000, cls: r.water >= D.settings.waterMl ? 'hit' : '' })), v => (period === 7 ? n1(v) : ''), { highlightLast: false })}
+      </section>
+
+      <section class="card evo">
+        <h2>Passos</h2>
+        <p class="muted">${cur.steps == null ? 'Sem registos de passos.' : `Média de <b class="num">${n0(cur.steps)}</b> passos nos dias com registo · objetivo cumprido em <b class="num">${cur.stepsMet}</b> de ${period} dias.`}</p>
+        ${ui.columns(cur.rows.map((r, i) => ({ label: label(r.k, i, period), value: r.steps / 1000, cls: r.steps >= (D.settings.stepsGoal || 10000) ? 'hit' : '' })), v => (period === 7 ? n1(v) : ''), { highlightLast: false })}
+        <p class="muted axis-note">Milhares de passos por dia; a cor escura nos dias com objetivo cumprido.</p>
       </section>
 
       <section class="card evo">
@@ -229,11 +240,11 @@ DB.stats = (function () {
     const n = Math.round((DB.keyToDate(today) - DB.keyToDate(all[0])) / 86400000) + 1;
     const sum = await summarize(days(today, n), D);
     const dec = v => String(Math.round(v * 10) / 10).replace('.', ',');
-    const head = ['data', 'kcal_rotulo', 'kcal_macros', 'proteina_g', 'hidratos_g', 'gordura_g', 'agua_ml', 'treinos', 'treino_min', 'volume_kg', 'paginas', 'leitura_min', 'objetivos_cumpridos', 'objetivos_total'];
+    const head = ['data', 'kcal_rotulo', 'kcal_macros', 'proteina_g', 'hidratos_g', 'gordura_g', 'agua_ml', 'passos', 'treinos', 'treino_min', 'volume_kg', 'paginas', 'leitura_min', 'objetivos_cumpridos', 'objetivos_total'];
     const lines = [head.join(';')];
     for (const r of sum.rows) {
       const st = await DB.habits.dayStatus(r.k);
-      lines.push([r.k, dec(calc.mainKcal(r.t)), dec(r.t.kcalMacros), dec(r.t.protein), dec(r.t.carbs), dec(r.t.fat), r.water,
+      lines.push([r.k, dec(calc.mainKcal(r.t)), dec(r.t.kcalMacros), dec(r.t.protein), dec(r.t.carbs), dec(r.t.fat), r.water, r.steps,
         r.sessions, r.minutes, dec(r.volume), r.pages, r.readMin, st.done, st.total].join(';'));
     }
     const saved = await saveFile(`daily-balance-resumo-${today}.csv`, '﻿' + lines.join('\n'), 'text/csv');
