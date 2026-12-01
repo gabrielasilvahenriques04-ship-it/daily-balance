@@ -209,7 +209,7 @@ DB.work = (function () {
     const owed = toPay.reduce((s, a) => s + (a.price || 0), 0);
     // faturas-recibo por passar: consultas pagas dos pacientes dela (não as partilhadas com a colega)
     const clients = await allClients();
-    const toInvoice = sort(appts.filter(a => a.paid && !a.prepaid && (a.price || 0) > 0 && !a.invoiced && isOwn(clientOf(a, clients))));
+    const toInvoice = sort(appts.filter(a => a.paid && !a.prepaid && (a.price || 0) >= 40 && !a.invoiced && isOwn(clientOf(a, clients))));
     const row = (a, field, extra = '') => `<li>
         <button type="button" class="pend-row" data-act="flag" data-field="${field}" data-id="${esc(a.id)}" aria-pressed="false">
           <span class="tick sm" aria-hidden="true"></span>
@@ -254,6 +254,8 @@ DB.work = (function () {
     if (act === 'fin-tax') return taxEdit();
     if (act === 'fin-budget') return budgetEdit();
     if (act === 'fin-edit') return finEdit(await store.get('finance', id));
+    if (act === 'fx-new') return fixedEdit(null);
+    if (act === 'fx-edit') return fixedEdit(id);
     if (act === 'new') return edit(null, b.dataset.date || (mode === 'dia' ? date : null));
     if (act === 'edit') return edit(await store.get(COL, id));
     if (act === 'cal') { const a = await store.get(COL, id); return a && DB.cal.open([calEvent(a)], 'consulta'); }
@@ -534,6 +536,7 @@ DB.work = (function () {
     'Multa ClassPass', 'Unhas', 'Compras girlie', 'Dia a dia', 'Transportes', 'Uber Eats', 'Quotas OPP'];
   const INCOME_CATS = ['Salário', 'Prendas', 'Reembolsos'];
   const PATIENTS = 'Pagamentos de pacientes individuais';
+  const TEAM = 'Equipa (paga no fim do mês)';
   /* Descontos estimados sobre os pagamentos de pacientes (valores brutos, recibos verdes).
      Segurança Social: 21,4% sobre 70% do rendimento; IRS: retenção na fonte de 23% (art. 151.º CIRS, desde 2025).
      São estimativas: a utilizadora pode alterá-las (ex.: isenção no 1.º ano ou dispensa de retenção). */
@@ -626,7 +629,7 @@ DB.work = (function () {
           </span>
           ${r.n && !(r.split > 0) ? `<button type="button" class="chip pt-paid" data-act="pt-paid" data-k="${esc(r.k)}" aria-pressed="${r.paid}">${r.paid ? '✓ Pago' : 'Pago'}</button>` : ''}
           <button type="button" class="chip pt-book${r.book ? '' : ' empty'}" data-act="pt-book" data-k="${esc(r.k)}">${esc(r.book || 'Marcado?')}</button>
-          ${r.n && !(r.split > 0) ? `<button type="button" class="chip pt-inv" data-act="pt-inv" data-k="${esc(r.k)}" aria-pressed="${r.inv}">${r.inv ? '✓ Fatura' : 'Fatura-recibo'}</button>` : ''}
+          ${r.n && !(r.split > 0) && r.price >= 40 ? `<button type="button" class="chip pt-inv" data-act="pt-inv" data-k="${esc(r.k)}" aria-pressed="${r.inv}">${r.inv ? '✓ Fatura' : 'Fatura-recibo'}</button>` : ''}
         </div>
       </li>`;
     };
@@ -918,14 +921,90 @@ DB.work = (function () {
     });
   }
 
+  /* ---------- Despesas fixas (débito direto) ----------
+     Cada uma tem valor, dia do mês em que sai e tipo. Ficam em settings, id "fixed".
+     Não se guardam como movimentos: em cada mês (desde o mês em que foram criadas)
+     contam como despesa nesse dia, por isso não é preciso apontá-las à mão. */
+  const getFixed = async () => (await store.get('settings', 'fixed')) || { id: 'fixed', items: [] };
+  const fixedDay = (mm, day) => { const [a, b] = mm.split('-').map(Number); return `${mm}-${String(Math.min(day, new Date(a, b, 0).getDate())).padStart(2, '0')}`; };
+  const fixedFor = (mm, items) => items.filter(i => !i.start || i.start <= mm).map(i => ({
+    id: 'fx:' + i.id, fx: i.id, fixed: true, kind: 'expense', amount: i.amount, cat: i.cat || 'Despesas fixas', desc: i.name, date: fixedDay(mm, i.day) }));
+
+  function fixedHTML(items) {
+    const today = DB.todayKey(), nowM = today.slice(0, 7);
+    const list = [...items].sort((a, b) => a.day - b.day || a.name.localeCompare(b.name, 'pt'));
+    const total = list.reduce((s, i) => s + i.amount, 0);
+    const status = i => {
+      const d = fixedDay(month, i.day);
+      const fmt = k => DB.keyToDate(k).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' }).replace('.', '');
+      if (month < nowM || (month === nowM && d <= today)) return `<span class="fx-st done">Saiu a ${esc(fmt(d))}</span>`;
+      return `<span class="fx-st">Sai a ${esc(fmt(d))}</span>`;
+    };
+    return `<section class="card fin-card" aria-label="Despesas fixas">
+        <div class="row-between"><h2>Despesas fixas</h2>${list.length ? `<span class="pill num">${eur(total)}/mês</span>` : ''}</div>
+        <p class="muted pt-note">Débitos diretos que saem todos os meses. Contam sozinhas nas despesas do mês, no dia em que saem.</p>
+        ${list.length ? `<ul class="tx-list">${list.map(i => `<li><button type="button" class="tx-row" data-act="fx-edit" data-id="${esc(i.id)}">
+            <span class="tx-ico expense fx-day num" aria-hidden="true">${i.day}</span>
+            <span class="tx-main"><b>${esc(i.name)}</b><span class="muted">${esc(i.cat || 'Despesas fixas')} · dia ${i.day}</span></span>
+            <span class="tx-amt"><span class="num expense">−${eur(i.amount)}</span>${status(i)}</span></button></li>`).join('')}</ul>`
+          : '<p class="muted">Ainda sem despesas fixas. Junta a renda, o telemóvel, o ginásio, as subscrições…</p>'}
+        <button type="button" class="btn ghost full" data-act="fx-new">+ Despesa fixa</button>
+      </section>`;
+  }
+
+  async function fixedEdit(id) {
+    const all = await getFixed();
+    const f = id ? all.items.find(i => i.id === id) : null;
+    const opts = f && f.cat && !CATS.includes(f.cat) ? [...CATS, f.cat] : CATS;
+    const sh = ui.sheet(`
+      <h2 class="sheet-title">${f ? 'Editar' : 'Nova'} despesa fixa</h2>
+      <form id="fx-form" novalidate>
+        <label class="lbl"><span>O que é</span><input class="field" id="fx-name" autocomplete="off" placeholder="ex.: Renda" value="${f ? esc(f.name) : ''}"></label>
+        <div class="grid2 tight">
+          <label class="lbl"><span>Valor (€)</span><input class="field" id="fx-amount" inputmode="decimal" autocomplete="off" value="${f ? money(f.amount) : ''}"></label>
+          <label class="lbl"><span>Dia do débito</span><input class="field" id="fx-day" inputmode="numeric" autocomplete="off" placeholder="1 a 31" value="${f ? f.day : ''}"></label>
+        </div>
+        <label class="lbl"><span>Tipo</span><select class="field" id="fx-cat">
+          <option value="">Despesas fixas</option>${opts.map(c => `<option ${f && f.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+        <p class="error" id="fx-err" hidden></p>
+        <div class="sheet-actions">
+          ${f ? '<button type="button" class="btn danger-ghost" id="fx-del">Apagar</button>' : '<button type="button" class="btn ghost" data-close>Cancelar</button>'}
+          <button type="submit" class="btn">Guardar</button>
+        </div>
+      </form>`);
+    const $ = q => sh.el.querySelector(q);
+    if (!f) setTimeout(() => $('#fx-name').focus(), 250);
+    if (f) $('#fx-del').addEventListener('click', async () => { all.items = all.items.filter(i => i.id !== f.id); await store.save('settings', all); sh.close(); rerender(); });
+    $('#fx-form').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const err = t => { $('#fx-err').textContent = t; $('#fx-err').hidden = false; };
+      const name = $('#fx-name').value.trim(), amount = calc.parse($('#fx-amount').value), day = Math.round(Number($('#fx-day').value));
+      if (!name) return err('Escreve o que é (ex.: Renda).');
+      if (!(amount > 0)) return err('Indica o valor (ex.: 450 ou 12,90).');
+      if (!(day >= 1 && day <= 31)) return err('Escreve o dia do mês em que sai (1 a 31).');
+      const item = { ...(f || { id: DB.uid(), start: month }), name, amount, day, cat: $('#fx-cat').value };
+      all.items = f ? all.items.map(i => (i.id === f.id ? item : i)) : [...all.items, item];
+      await store.save('settings', all);
+      sh.close(); rerender();
+    });
+  }
+
   async function financeHTML() {
     const [y, m] = month.split('-').map(Number);
     const mLabel = (mm, opts) => { const [a, b] = mm.split('-').map(Number); return new Date(a, b - 1, 1).toLocaleDateString('pt-PT', opts); };
     const label = mLabel(month, { month: 'long', year: 'numeric' });
     const inMonth = r => r.date && r.date.slice(0, 7) === month;
     const allAppts = (await store.all(COL)).filter(a => !a.noteOnly && a.done && (a.price || 0) > 0);
-    const allFin = await store.all('finance');
-    const appts = allAppts.filter(inMonth);
+    const fxItems = (await getFixed()).items;
+    // despesas fixas entram como despesas em cada mês (dos últimos 7 meses, para médias e tendência)
+    const allFin = [...await store.all('finance'), ...Array.from({ length: 7 }, (_, i) => fixedFor(shiftMonth(month, -i), fxItems)).flat()];
+    // equipa: pacientes partilhados ou consultas abaixo de 40 € (pagas no fim do mês, com retenção na fonte)
+    const clientsF = await allClients();
+    const isTeam = a => { const c = clientOf(a, clientsF); return !!(c && c.split > 0) || (a.price || 0) < 40; };
+    const monthAppts = allAppts.filter(inMonth);
+    const teamAppts = monthAppts.filter(isTeam), teamGross = teamAppts.reduce((s, a) => s + a.price, 0);
+    const teamRet = teamGross * (await taxSettings()).irsPct / 100;
+    const appts = monthAppts.filter(a => !isTeam(a));
     const fin = allFin.filter(inMonth).sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || '').localeCompare(a.createdAt || ''));
     const income = fin.filter(f => f.kind === 'income'), expenses = fin.filter(f => f.kind === 'expense'), savings = fin.filter(f => f.kind === 'saving');
     // ganhos por paciente
@@ -937,16 +1016,16 @@ DB.work = (function () {
     });
     const groups = [...by.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'pt'));
     const sum = l => l.reduce((s, x) => s + (x.amount ?? x.total ?? 0), 0);
-    const gIn = sum(groups) + sum(income), gOut = sum(expenses);
+    const gIn = sum(groups) + teamGross + sum(income), gOut = sum(expenses);
     const tx = await taxSettings(), gross = sum(groups);
     const ss = gross * tx.ssBase / 100 * tx.ssPct / 100, irs = gross * tx.irsPct / 100, net = gross - ss - irs;
     // Segurança Social paga de 3 em 3 meses: soma do trimestre deste mês (jan–mar, abr–jun, jul–set, out–dez)
     const qStart = Math.floor((m - 1) / 3) * 3 + 1, qMonths = [0, 1, 2].map(i => `${y}-${String(qStart + i).padStart(2, '0')}`);
-    const qGross = allAppts.filter(a => qMonths.includes(a.date.slice(0, 7))).reduce((s, a) => s + a.price, 0);
+    const qGross = allAppts.filter(a => !isTeam(a) && qMonths.includes(a.date.slice(0, 7))).reduce((s, a) => s + a.price, 0);
     const qSS = qGross * tx.ssBase / 100 * tx.ssPct / 100;
     const qLabel = `${mLabel(qMonths[0], { month: 'short' })}–${mLabel(qMonths[2], { month: 'short' })}`.replace(/\./g, '');
     const saved = sum(savings);
-    const bal = gIn - ss - irs - gOut - saved;   // o que sobra: ganhos líquidos (estimativa) − despesas − poupança
+    const bal = gIn - ss - irs - teamRet - gOut - saved;   // o que sobra: ganhos líquidos (estimativa) − despesas − poupança
     // Por receber: tudo o que ainda não foi pago no mês, incluindo consultas previstas (agenda ou número posto à mão em Pacientes)
     const dueOf = r => (r.split > 0 || r.manual ? r.her : r.appts.filter(a => !a.paid && !a.prepaid).reduce((t, a) => t + (a.price || 0), 0));
     const dueRows = (await patientRows()).rows.filter(r => r.n > 0 && !r.paid);
@@ -955,7 +1034,7 @@ DB.work = (function () {
     const owed = owedOwn + owedTeam;
 
     // Ganhos por tipo: pagamentos de pacientes (automático, das consultas) + tipos escolhidos à mão
-    const inMap = new Map([[PATIENTS, sum(groups)]]);
+    const inMap = new Map([[PATIENTS, sum(groups)], [TEAM, teamGross]]);
     income.forEach(f => inMap.set(f.cat || 'Outros ganhos', (inMap.get(f.cat || 'Outros ganhos') || 0) + f.amount));
     const inCats = [...inMap.entries()].map(([name, v]) => ({ name, v })).filter(c => c.v > 0).sort((a, b) => b.v - a.v);
     // Despesas por tipo: os 5 maiores + "Outros"
@@ -994,22 +1073,23 @@ DB.work = (function () {
     const inMM = mm => r => r.date && r.date.slice(0, 7) === mm;
     const netOf = mm => allAppts.filter(inMM(mm)).reduce((s, a) => s + a.price, 0) * keep
       + allFin.filter(f => f.kind === 'income' && inMM(mm)(f)).reduce((s, f) => s + f.amount, 0);
-    const fixed = new Set(tx.fixedCats);
+    const fixedSet = new Set(tx.fixedCats);
+    const fixed = { has: c => fixedSet.has(c) || c === 'Despesas fixas' };
     const catOf = (mm, pred) => allFin.filter(f => f.kind === 'expense' && inMM(mm)(f) && pred(f)).reduce((s, f) => s + f.amount, 0);
     let ref = [1, 2, 3].map(i => shiftMonth(month, -i)).filter(mm => netOf(mm) > 0);
     const refNote = ref.length ? `média de ${ref.length} ${ref.length > 1 ? 'meses' : 'mês'}` : 'este mês';
     if (!ref.length) ref = [month];
     const avg = f => ref.reduce((s, mm) => s + f(mm), 0) / ref.length;
-    const avgNet = avg(netOf), avgFixed = avg(mm => catOf(mm, f => fixed.has(f.cat)));
+    const avgNet = avg(netOf), avgFixed = avg(mm => catOf(mm, f => f.fixed || fixed.has(f.cat)));
     const free = avgNet - avgFixed - tx.savingsGoal;
-    const varSpent = expenses.filter(f => !fixed.has(f.cat)).reduce((s, f) => s + f.amount, 0);
+    const varSpent = expenses.filter(f => !f.fixed && !fixed.has(f.cat)).reduce((s, f) => s + f.amount, 0);
     const leftVar = free - varSpent;
     const isNow = month === DB.todayKey().slice(0, 7);
     const daysLeft = isNow ? new Date(y, m, 0).getDate() - new Date().getDate() + 1 : 0;
 
     // ---- Dicas, a partir dos gastos variáveis ----
     const varByCat = new Map();
-    expenses.filter(f => !fixed.has(f.cat)).forEach(f => varByCat.set(f.cat || 'Sem tipo', (varByCat.get(f.cat || 'Sem tipo') || 0) + f.amount));
+    expenses.filter(f => !f.fixed && !fixed.has(f.cat)).forEach(f => varByCat.set(f.cat || 'Sem tipo', (varByCat.get(f.cat || 'Sem tipo') || 0) + f.amount));
     const prevRef = [1, 2, 3].map(i => shiftMonth(month, -i));
     const catAvg = c => prevRef.reduce((s, mm) => s + catOf(mm, f => (f.cat || 'Sem tipo') === c), 0) / 3;
     const tips = [];
@@ -1028,12 +1108,12 @@ DB.work = (function () {
     if (tx.savingsGoal > 0 && saved < tx.savingsGoal) tips.push(`Paga-te primeiro: transfere os ${eur(tx.savingsGoal - saved)} que faltam para a poupança logo que recebas, antes dos outros gastos.`);
     if (!tx.savingsGoal) tips.push('Define uma meta de poupança mensal (mesmo pequena, como 10% do que ganhas) para a app calcular quanto podes gastar.');
 
-    const row = f => `<li><button type="button" class="tx-row" data-act="fin-edit" data-id="${esc(f.id)}">
+    const row = f => `<li><button type="button" class="tx-row" data-act="${f.fixed ? 'fx-edit' : 'fin-edit'}" data-id="${esc(f.fixed ? f.fx : f.id)}">
         <span class="tx-ico ${f.kind}" aria-hidden="true">${f.kind === 'expense' ? '−' : f.kind === 'saving' ? '↗' : '+'}</span>
         <span class="tx-main"><b>${esc(f.desc || (f.kind === 'income' ? 'Ganho' : f.kind === 'saving' ? 'Poupança' : 'Despesa'))}</b>
           <span class="muted">${esc(ui.shortDate(f.date))}${f.cat ? ' · ' + esc(f.cat) : ''}</span></span>
         <span class="tx-amt"><span class="num ${f.kind}">${f.kind === 'income' ? '+' : '−'}${eur(f.amount)}</span>
-          <span class="tx-type ${f.kind}">${f.kind === 'expense' ? 'Despesa' : f.kind === 'saving' ? 'Poupança' : 'Ganho'}</span></span></button></li>`;
+          <span class="tx-type ${f.kind}">${f.fixed ? 'Fixa' : f.kind === 'expense' ? 'Despesa' : f.kind === 'saving' ? 'Poupança' : 'Ganho'}</span></span></button></li>`;
     const ic = (p, tone) => `<span class="dash-ico tone-${tone}" aria-hidden="true"><svg viewBox="0 0 24 24">${p}</svg></span>`;
     const pMax = groups.length ? groups[0].total : 1;
     return `
@@ -1115,7 +1195,7 @@ DB.work = (function () {
       </section>
 
       <section class="card fin-card" aria-label="Ganhos por paciente">
-        <div class="row-between"><h2>Pagamentos de pacientes</h2>${groups.length ? `<span class="pill num">${eur(sum(groups))}</span>` : ''}</div>
+        <div class="row-between"><h2>Pacientes individuais</h2>${groups.length ? `<span class="pill num">${eur(sum(groups))}</span>` : ''}</div>
         ${gross ? `<dl class="net-box">
           <div><dt>Bruto</dt><dd class="num">${eur(gross)}</dd></div>
           <div><dt>Segurança Social a pôr de parte <small>${n1(tx.ssPct)}% de ${n0(tx.ssBase)}% · trimestre ${esc(qLabel)}: ${eur(Math.round(qSS * 100) / 100)}</small></dt><dd class="num">−${eur(Math.round(ss * 100) / 100)}</dd></div>
@@ -1125,8 +1205,18 @@ DB.work = (function () {
         <button type="button" class="link-btn net-edit" data-act="fin-tax">Estimativa. Alterar percentagens</button>` : ''}
         ${groups.length ? `<div>${groups.map(g => `<div class="pat-row"><span><b>${esc(g.name)}</b> <span class="muted">· ${g.n} consulta${g.n > 1 ? 's' : ''}</span></span>
             <span class="num"><b>${eur(g.total)}</b></span>${bar(g.total, pMax, 'var(--terra)')}</div>`).join('')}</div>`
-          : '<p class="muted">Ainda sem consultas realizadas neste mês. As consultas que marcares como realizadas aparecem aqui.</p>'}
+          : '<p class="muted">Ainda sem consultas de pacientes individuais neste mês.</p>'}
       </section>
+      ${teamGross ? `<section class="card fin-card" aria-label="Equipa">
+        <div class="row-between"><h2>Equipa</h2><span class="pill num">${eur(teamGross)}</span></div>
+        <p class="muted pt-note">Consultas de 38,50 €, pagas todas juntas no fim do mês com retenção na fonte. Não levam fatura-recibo tua.</p>
+        <dl class="net-box">
+          <div><dt>Bruto <small>${teamAppts.length} consulta${teamAppts.length > 1 ? 's' : ''}</small></dt><dd class="num">${eur(teamGross)}</dd></div>
+          <div><dt>Retenção na fonte <small>${n1(tx.irsPct)}%</small></dt><dd class="num">−${eur(Math.round(teamRet * 100) / 100)}</dd></div>
+          <div class="net"><dt>Recebes no fim do mês</dt><dd class="num">${eur(Math.round((teamGross - teamRet) * 100) / 100)}</dd></div>
+        </dl>
+      </section>` : ''}
+      ${fixedHTML(fxItems)}
 
       <section class="card fin-card" aria-label="Movimentos do mês">
         <div class="row-between"><h2>Movimentos do mês</h2>${fin.length ? `<span class="pill num">${fin.length}</span>` : ''}</div>

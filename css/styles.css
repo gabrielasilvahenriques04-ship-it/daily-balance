@@ -1203,3 +1203,7 @@ div.pt-name { cursor: default; }
 .plan-task .cat-tag { justify-self: end; font-size: 11px; padding: 1px 7px; white-space: nowrap; }
 .plan-task .cat-tag::before { width: 6px; height: 6px; flex: none; }
 .plan-tasks-link { display: block; margin-top: 10px; font-size: 13px; font-weight: 600; color: var(--brown); text-decoration: none; }
+/* Despesas fixas */
+.fx-day { font-size: 13px; font-weight: 800; }
+.fx-st { font-size: 11.5px; font-weight: 700; color: var(--brown); background: var(--blue-soft); border-radius: 99px; padding: 2px 8px; white-space: nowrap; }
+.fx-st.done { background: var(--track); color: var(--muted); }
