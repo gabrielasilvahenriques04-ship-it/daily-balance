@@ -1,9 +1,9 @@
 /* Service worker: guarda os ficheiros da app no telemóvel para que
    abra rapidamente e funcione sem internet. */
-const VERSION = 'db-v1.7.2';
+const VERSION = 'db-v1.8.1';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/styles.css',
-  './js/storage.js', './js/calc.js', './js/seed-plans.js', './js/ui.js', './js/food.js', './js/kitchen.js', './js/training.js', './js/habits.js', './js/challenges.js', './js/stats.js', './js/work.js', './js/whoop-config.js', './js/whoop.js', './js/app.js',
+  './js/storage.js', './js/calc.js', './js/seed-plans.js', './js/ui.js', './js/food.js', './js/kitchen.js', './js/training.js', './js/habits.js', './js/challenges.js', './js/stats.js', './js/work.js', './js/todos.js', './js/whoop-config.js', './js/whoop.js', './js/app.js',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'
 ];
 

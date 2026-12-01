@@ -593,6 +593,57 @@ a.card.tap.work-mini { display: grid; gap: 6px; background: var(--baby-pink); bo
 .appt-foot { padding-left: 62px; } .appt-task { white-space: nowrap; }
 .ap-picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -4px; }
 .ap-picks .chip { border: 1px solid var(--pink-line); background: var(--baby-pink); color: var(--brown); font-weight: 700; font-size: 14px; border-radius: 99px; min-height: 40px; padding: 0 14px; cursor: pointer; }
+/* Tarefas (to-do) e flores das tarefas */
+.cat-tag { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--pink-soft); color: var(--brown); }
+.cat-tag::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--terra); }
+.cat-tag.phd { background: var(--blue-soft); color: var(--ink); }
+.cat-tag.phd::before { background: #5E95B5; }
+.cat-tag.work { background: #F3D6DF; }
+.cat-tag.work::before { background: var(--brown); }
+.chip.cat[aria-pressed="true"] { color: var(--bg); }
+.chip.cat.pessoal[aria-pressed="true"] { background: var(--terra); border-color: var(--terra); color: var(--ink); }
+.chip.cat.phd[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); color: var(--ink); }
+.chip.cat.work[aria-pressed="true"] { background: var(--brown); border-color: var(--brown); }
+.todo-add { display: grid; gap: 12px; }
+.todo-add-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.todo-add-row .btn { padding: 0 16px; }
+.todo-when { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.todo-when[hidden], .todo-when [hidden] { display: none; }
+.todo-group, .todo-today, .todo-flowers { display: grid; gap: 6px; }
+.todo-group h2 .muted { font-weight: 600; margin-left: 4px; }
+.todo-done-head { width: 100%; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.todo-list { list-style: none; margin: 0; padding: 0; }
+.todo { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; border-top: 1px solid var(--line); }
+.todo-list .todo:first-child { border-top: 0; }
+.todo-tick { width: 44px; height: 48px; display: grid; place-items: center; background: none; border: 0; padding: 0; cursor: pointer; justify-self: start; }
+.todo-tick .tick { width: 28px; height: 28px; background: #fff; }
+.todo[data-cat="pessoal"] .tick { border-color: var(--terra); }
+.todo[data-cat="phd"] .tick { border-color: #7FB0CC; }
+.todo[data-cat="work"] .tick { border-color: var(--brown); }
+.todo .tick.on { background: var(--brown); border-color: var(--brown); }
+.todo-main { display: grid; gap: 3px; background: none; border: 0; padding: 10px 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.todo-main b { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
+.todo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; color: var(--muted); }
+.todo-meta .late { color: var(--brown); font-weight: 700; }
+.todo.done .todo-main b { text-decoration: line-through; color: var(--muted); }
+.todo-tick:focus-visible, .todo-main:focus-visible, .todo-done-head:focus-visible { outline: 2px solid var(--brown); outline-offset: 2px; border-radius: 8px; }
+.garden.small { min-height: 74px; padding-top: 8px; }
+.garden.small .flower { width: 30px; height: 40px; }
+.flower.task { width: 40px; height: 54px; }
+.bloom {
+  position: fixed; left: 50%; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 18px); z-index: 60;
+  transform: translateX(-50%); display: flex; align-items: center; gap: 8px; max-width: calc(100% - 32px);
+  background: var(--brown); color: var(--bg); font-weight: 700; font-size: 15px; padding: 6px 18px 6px 8px; border-radius: 99px;
+  box-shadow: 0 6px 20px rgba(68,25,16,.25); transition: opacity .4s ease; white-space: nowrap;
+}
+.bloom .flower { width: 30px; height: 40px; background: var(--bg); border-radius: 99px; padding: 2px; }
+.bloom.out { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .bloom { animation: bloom-in .45s cubic-bezier(.2,.8,.2,1.2); }
+  .bloom .flower svg { animation: bloom-grow .7s cubic-bezier(.2,.8,.2,1.3); transform-origin: 50% 100%; }
+}
+@keyframes bloom-in { from { opacity: 0; transform: translate(-50%, 16px); } }
+@keyframes bloom-grow { from { transform: scale(.2); } }
 /* Work: remarcação já paga */
 .prepaid { font-size: 13px; font-weight: 700; color: var(--brown); background: var(--pink-soft); border-radius: 99px; padding: 3px 10px; white-space: nowrap; }
 .lbl.off .field { opacity: .45; }

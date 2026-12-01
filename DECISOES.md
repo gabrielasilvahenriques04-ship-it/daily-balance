@@ -91,3 +91,11 @@
 - Ao escrever o nome numa consulta, aparecem os pacientes que começam assim e o valor preenche-se sozinho (pode alterar-se). Pessoa nova com valor entra na lista.
 - Lista de pacientes com o valor por consulta (colar lista ou acrescentar um a um); nomes repetidos mostram o valor.
 - Os dados de pacientes e consultas ficam só no telemóvel (e na cópia de segurança); nunca no repositório, que é público.
+
+## Tarefas (pedido novo, dez. 2026)
+- Espaço de tarefas (to-do) com lembretes em três categorias: Pessoal, PhD e Work.
+- Cada tarefa pode ter dia, hora e nota; as atrasadas aparecem primeiro e a vermelho.
+- Cada tarefa concluída faz nascer uma flor da cor da categoria (Pessoal rosa, PhD azul, Work vermelho beterraba).
+- As flores das tarefas entram no mesmo jardim dos desafios.
+- Desmarcar ou eliminar uma tarefa feita retira a flor.
+- As tarefas de hoje e atrasadas aparecem no ecrã Hoje; o ecrã completo abre a partir daí (sem novo separador em baixo).
