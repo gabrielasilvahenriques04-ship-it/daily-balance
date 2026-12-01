@@ -190,3 +190,7 @@
 ## Pacientes da equipa
 - "Equipa" = pacientes com parte da clínica (split > 0). Na primeira abertura, quem tem 38,50 € sem partilha passa a ser da equipa (70/30), uma só vez (settings "team-v1").
 - "Quem é da equipa?" em Pacientes permite marcar/desmarcar à mão. Os outros são "autónomos".
+
+## "Já pagou" conta no ganho
+- Mudança a pedido dela: "Já pagou" mantém o valor da consulta e conta como paga no Ganho do dia/semana (antes ficava a 0 para não contar duas vezes numa remarcação).
+- As antigas com valor 0 recebem uma vez o valor do paciente (settings "prepaid-v1").
