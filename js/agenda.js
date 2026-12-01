@@ -4,6 +4,8 @@
    (com foto), treino, trabalho, estudo ou outra coisa, cada uma
    com hora e um visto. As consultas desse dia aparecem também
    (só para ver; mudam-se no Work).
+   Cores (escolha da utilizadora): azul consultas de psicologia, amarelo refeições,
+   rosa cuidado pessoal e voos/viagens, bordô hábitos (e treino); o resto neutro.
 
    Numa refeição pode escolher-se uma receita do ebook: a foto é a
    da receita (que já está no telemóvel; nunca vai para o repositório).
@@ -21,6 +23,8 @@ DB.agenda = (function () {
     { key: 'treino', label: 'Treino', icon: '<path d="M7 12h10"/><rect x="3.5" y="8" width="3.5" height="8" rx="1.2"/><rect x="17" y="8" width="3.5" height="8" rx="1.2"/>' },
     { key: 'trabalho', label: 'Trabalho', icon: '<rect x="3.5" y="7.5" width="17" height="12" rx="2.5"/><path d="M9 7.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5"/>' },
     { key: 'estudo', label: 'Estudo', icon: '<path d="M4 5.5c3-1 5.5-.6 8 1.2 2.5-1.8 5-2.2 8-1.2v13c-3-1-5.5-.6-8 1.2-2.5-1.8-5-2.2-8-1.2Z"/><path d="M12 6.7v13"/>' },
+    { key: 'habito', label: 'Hábito', icon: '<circle cx="12" cy="12" r="8.5"/><path d="m8.3 12.2 2.6 2.6 4.9-5.3"/>' },
+    { key: 'viagem', label: 'Voo / viagem', icon: '<path d="M10.5 13.5 4 11l1.2-1.2 7.3.9 3.6-3.6a1.8 1.8 0 0 1 2.6 2.6l-3.6 3.6.9 7.3L14.8 21l-2.5-6.5-2.8 2.8.3 2.2-1 1-1.4-2.9L4.5 16.2l1-1 2.2.3Z"/>' },
     { key: 'cuidar', label: 'Cuidar de mim', icon: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/>' },
     { key: 'outro', label: 'Outro', icon: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2"/>' },
   ];
@@ -61,11 +65,11 @@ DB.agenda = (function () {
 
   function rowHTML(it) {
     const k = kind(it.kind);
-    if (it.appt) return `<li class="plan-row plan-appt ${it.done ? 'done' : ''}">
+    if (it.appt) return `<li class="plan-row plan-appt ${it.done ? 'done' : ''}" data-color="consulta">
         <span class="plan-tick ${it.done ? 'on' : ''}" aria-hidden="true"></span>
         <a class="plan-main" href="#work"><b>${esc(it.title)}</b><span class="muted">${esc(it.time || 'sem hora')}</span></a>
         <span class="plan-ico">${svg(k.icon)}</span></li>`;
-    return `<li class="plan-row ${it.done ? 'done' : ''}">
+    return `<li class="plan-row ${it.done ? 'done' : ''}" data-color="${esc(k.key)}">
         <button type="button" class="plan-tick-btn" data-act="plan-toggle" data-id="${esc(it.id)}" aria-pressed="${!!it.done}" aria-label="${it.done ? 'Desmarcar' : 'Marcar como feito'}: ${esc(it.title)}"><span class="plan-tick ${it.done ? 'on' : ''}"></span></button>
         <button type="button" class="plan-main" data-act="plan-edit" data-id="${esc(it.id)}"><b>${esc(it.title)}</b>
           <span class="muted">${esc(it.time || 'sem hora')}${it.endTime ? ' – ' + esc(it.endTime) : ''}${it.photo ? '' : ` · ${esc(k.label)}`}</span></button>
@@ -136,7 +140,7 @@ DB.agenda = (function () {
         </div>
       </form>`);
     const $ = q => sh.el.querySelector(q);
-    const placeholder = { refeicao: 'ex.: Almoço', treino: 'ex.: Pilates', trabalho: 'ex.: Supervisão', estudo: 'ex.: Ler artigo da tese', cuidar: 'ex.: Skincare', outro: 'ex.: Ligar à mãe' };
+    const placeholder = { refeicao: 'ex.: Almoço', treino: 'ex.: Pilates', trabalho: 'ex.: Supervisão', estudo: 'ex.: Ler artigo da tese', cuidar: 'ex.: Skincare', habito: 'ex.: Meditar 10 min', viagem: 'ex.: Voo para Londres', outro: 'ex.: Ligar à mãe' };
     sh.el.querySelector('.plan-kinds').addEventListener('click', e => {
       const b = e.target.closest('[data-k]'); if (!b) return;
       k = b.dataset.k;
