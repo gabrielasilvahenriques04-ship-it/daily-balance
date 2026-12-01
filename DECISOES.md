@@ -204,3 +204,7 @@
 - As tarefas com data aparecem na caixa do dia (as atrasadas e por fazer ficam no Hoje). Dá para riscar e editar ali mesmo.
 - O cartão separado de Tarefas saiu do Hoje; as tarefas sem dia ficam no separador Tarefas, com um atalho no fim da caixa Hoje.
 - O Hoje mostra 7 caixas seguidas: hoje primeiro, depois amanhã e o resto dos dias até completar a semana (segunda a domingo).
+
+## Contas: equipa separada e despesas fixas
+- Pacientes individuais pagam sempre 40 € ou mais e só esses levam fatura-recibo. Consultas abaixo de 40 € ou de pacientes da equipa vão para "Equipa" (retenção na fonte, sem SS/IRS do quadro individual).
+- Despesas fixas (débito direto) em settings "fixed": nome, valor, dia, tipo, mês de início. Contam como despesas em cada mês, no dia do débito, sem serem guardadas como movimentos.
