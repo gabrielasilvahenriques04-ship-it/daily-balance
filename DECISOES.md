@@ -170,3 +170,9 @@
 - O botão "Pacientes" no topo do Work abre uma vista mês a mês com todos os pacientes, o valor da consulta, quantas consultas têm (feitas e marcadas) e quanto se espera receber de cada um.
 - Conta todas as consultas do mês na agenda; "Já pagou" conta como consulta mas não volta a somar dinheiro. Pessoas com consultas que não estão na lista também aparecem.
 - "Fica para ti" usa os mesmos descontos (Segurança Social e IRS) definidos em Contas. "Editar lista" abre a lista de pacientes de antes.
+
+## Work › Pacientes como a folha de Excel
+- Cada paciente tem a parte da colega (%) quando a consulta é partilhada; o valor por consulta continua a ser a parte dela, por isso Contas não muda.
+- Número de consultas do mês vem da agenda e pode ser mudado com − e +; "Pago" e "Marcado" (A marcar na C., Enviar Mp, Marcado) ficam por mês em settings "wplan-AAAA-MM".
+- Totais por grupo (partilhadas / só dela): Total, Já pago, A pagar, em bruto e sem IRS e Segurança Social (valores de Contas). Resumo Dinheiro − Gastos (despesas de Contas) = Total.
+- "Colar do Excel" lê a tabela do mês (colunas por tabs) e junta nomes curtos ao paciente com o valor mais parecido.
