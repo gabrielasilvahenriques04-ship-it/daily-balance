@@ -263,6 +263,7 @@
     });
     DB.agenda.bind(view, renderToday);
     DB.life.bindReminders(view, renderToday);
+    DB.extcal.refresh().then(ch => { if (ch && (location.hash || '#hoje') === '#hoje') renderToday(); });
   }
 
   /* ---------- ECRÃS AINDA POR DESENVOLVER ---------- */

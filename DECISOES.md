@@ -227,3 +227,7 @@
 - Conta Supabase dela, servidor na UE; login com email e palavra-passe; Row Level Security (servidor-sync/supabase.sql); registos novos de contas desligados.
 - Os dados continuam em cada aparelho (funciona sem internet). Conflitos: fica a alteração mais recente. O acesso à WHOOP não sincroniza.
 - Ecrã #sincronizar (nuvem no topo). No primeiro aparelho envia tudo; nos outros, "Usar os dados da conta".
+
+## Calendário do iPhone e Google (dez. 2026)
+- Nos dois sentidos. A app → calendário: link secreto (assinatura .ics) servido pela função "calendario" do Supabase; consultas só com iniciais (escolha dela), também no botão "Pôr no Calendário".
+- Calendário → app: ela cola o endereço secreto iCal do Google ou a ligação pública do iCloud; a função vai buscá-lo (só com login) e a app mostra os eventos no Hoje e no Calendário, só para ver.

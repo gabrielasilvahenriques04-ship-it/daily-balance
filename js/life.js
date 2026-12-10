@@ -307,6 +307,7 @@ DB.life = (function () {
     const apptN = new Map();
     appts.filter(a => !a.noteOnly).forEach(a => by.has(a.date) && apptN.set(a.date, (apptN.get(a.date) || 0) + 1));
     todos.filter(t => t.due && !t.doneAt).forEach(t => by.has(t.due) && by.get(t.due).push({ t: t.title, k: 'tarefa', time: t.time }));
+    cells.forEach(k => DB.extcal.on(k).forEach(e => by.get(k).push({ t: e.title, k: 'externo', time: e.time, color: e.color })));
     by.forEach(l => l.sort((a, b) => (a.time || '99').localeCompare(b.time || '99')));
     const label = cap(new Date(y, m - 1, 1).toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' }));
     const monthItems = agenda.filter(a => a.date && a.date.slice(0, 7) === calMonth);
@@ -332,17 +333,18 @@ DB.life = (function () {
             return `<button type="button" class="cal-cell ${other ? 'other' : ''} ${k === today ? 'today' : ''} ${k === calSel ? 'sel' : ''}" data-act="c-day" data-day="${k}"
                 aria-label="${esc(ui.shortDate(k))}${chips.length ? `, ${chips.length} itens` : ''}">
               <span class="cal-n num">${DB.keyToDate(k).getDate()}</span>
-              <span class="cal-chips">${chips.slice(0, 3).map(c => `<i class="cal-chip" data-color="${esc(c.k)}">${esc(c.t)}</i>`).join('')}${chips.length > 3 ? `<i class="cal-more">+${chips.length - 3}</i>` : ''}</span>
-              <span class="cal-dots">${chips.slice(0, 4).map(c => `<i data-color="${esc(c.k)}"></i>`).join('')}</span>
+              <span class="cal-chips">${chips.slice(0, 3).map(c => `<i class="cal-chip" data-color="${esc(c.k)}"${c.color ? ` style="--k:${esc(c.color)}"` : ''}>${esc(c.t)}</i>`).join('')}${chips.length > 3 ? `<i class="cal-more">+${chips.length - 3}</i>` : ''}</span>
+              <span class="cal-dots">${chips.slice(0, 4).map(c => `<i data-color="${esc(c.k)}"${c.color ? ` style="--k:${esc(c.color)}"` : ''}></i>`).join('')}</span>
             </button>`;
           }).join('')}</div>
       </section>
       <div class="wide-grid two">
         <div id="cal-day">${await DB.agenda.cardHTML(calSel, cap(selD), '')}</div>
-        <section class="card" aria-label="Este mês"><h2>Este mês</h2>
+        <div class="tg-col"><section class="card" aria-label="Este mês"><h2>Este mês</h2>
           <dl class="month-stats">${stats.map(([l, v]) => `<div><dt>${l}</dt><dd class="num">${v}</dd></div>`).join('')}</dl>
           <p class="muted">Toca num dia para ver e acrescentar o que tens. O que acrescentares aparece também no ecrã Hoje.</p>
         </section>
+        ${await DB.extcal.cardHTML()}</div>
       </div>`;
     const re = () => renderCalendar(view);
     DB.agenda.bind(view, re);
@@ -353,7 +355,9 @@ DB.life = (function () {
       if (b.dataset.act === 'c-day') { calSel = b.dataset.day; if (calSel.slice(0, 7) !== calMonth) calMonth = calSel.slice(0, 7);
         return re().then(() => { if (innerWidth < 760) view.querySelector('#cal-day').scrollIntoView({ behavior: 'smooth', block: 'start' }); }); }
       if (b.dataset.act === 'c-add') return DB.agenda.edit(null, calSel, re, { kind: 'outro' });
+      if (b.dataset.act.startsWith('cl-')) return DB.extcal.onAct(b, re);
     };
+    DB.extcal.refresh().then(ch => { if (ch && location.hash === '#calendario') re(); });
   }
 
   /* ================= COMPRAS E REFEIÇÕES ================= */

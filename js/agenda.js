@@ -59,17 +59,23 @@ DB.agenda = (function () {
     const [items0, appts, recipes] = await Promise.all([store.byDate(COL, date), store.byDate('appointments', date), recipesWithPhoto()]);
     // refeição ligada a uma receita do ebook: usa a foto da receita (guardada só no telemóvel)
     const items = items0.map(i => (!i.photo && i.recipeId && recipes.has(i.recipeId) ? { ...i, photo: recipes.get(i.recipeId).photo } : i));
-    const consult = appts.filter(a => !a.noteOnly).map(a => ({ appt: true, id: a.id, time: a.time, title: `Consulta · ${a.client}`, done: a.done, kind: 'trabalho' }));
+    const consult = appts.filter(a => !a.noteOnly).map(a => ({ appt: true, id: a.id, time: a.time, title: `Consulta · ${a.client}`, client: a.client, done: a.done, kind: 'trabalho' }));
     // tarefas (Pessoal/PhD/Work) desse dia; no dia de hoje também as atrasadas e as feitas hoje
     const today = DB.todayKey();
     const tasks = (await store.all('todos')).filter(t => t.doneAt ? t.doneDate === date && !!t.due
       : t.due && (date === today ? t.due <= today : t.due === date))
       .map(t => ({ task: true, id: t.id, time: t.time, title: t.title, done: !!t.doneAt, cat: t.cat, due: t.due,
         late: DB.todos.isLate(t) }));
-    return [...items, ...consult, ...tasks].sort(byTime);
+    // eventos dos calendários do Google/iPhone (só para ver)
+    const ext = DB.extcal ? DB.extcal.on(date).map((e, i) => ({ ext: true, id: 'ext-' + i, title: e.title, time: e.time, endTime: e.endTime, cal: e.cal, color: e.color, kind: 'externo' })) : [];
+    return [...items, ...consult, ...tasks, ...ext].sort(byTime);
   }
 
   function rowHTML(it) {
+    if (it.ext) return `<li class="plan-row plan-ext" data-color="externo" style="--k:${esc(it.color || '#7FA7D9')}">
+        <span class="plan-ext-dot" aria-hidden="true"></span>
+        <span class="plan-main"><b>${esc(it.title)}</b><span class="muted">${esc(it.time || 'dia inteiro')}${it.endTime ? ' – ' + esc(it.endTime) : ''} · ${esc(it.cal || 'Calendário')}</span></span>
+        <span></span></li>`;
     if (it.task) {
       const c = DB.todos.cat(it.cat), today = DB.todayKey();
       const when = it.late && it.due < today ? `atrasada · ${ui.shortDate(it.due)}` : it.time || 'sem hora';
@@ -94,17 +100,18 @@ DB.agenda = (function () {
 
   /* Evento do Calendário do iPhone (duração pela hora de fim; sem fim, 30 min; consultas 50 min) */
   const mins = (a, b) => { if (!a || !b) return 0; const [h1, m1] = a.split(':').map(Number), [h2, m2] = b.split(':').map(Number); return (h2 * 60 + m2) - (h1 * 60 + m1); };
-  const calEvent = (it, date) => ({ uid: (it.appt ? 'consulta-' : it.task ? 'tarefa-' : 'plano-') + it.id, title: it.title, date: it.date || date,
+  const ini = s => String(s || '').trim().split(/\s+/).filter(Boolean).map(p => p[0].toUpperCase() + '.').slice(0, 3).join(' ');
+  const calEvent = (it, date) => ({ uid: (it.appt ? 'consulta-' : it.task ? 'tarefa-' : 'plano-') + it.id, title: it.appt ? `Consulta · ${ini(it.client)}` : it.title, date: it.date || date,
     time: it.time || null, minutes: it.appt ? 50 : (mins(it.time, it.endTime) > 0 ? mins(it.time, it.endTime) : 30) });
 
   async function cardHTML(date, title, icon, extra = '') {
     const list = await dayItems(date);
     const d = DB.keyToDate(date).toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' });
-    const done = list.filter(x => x.done).length;
+    const done = list.filter(x => x.done).length, own = list.filter(x => !x.ext).length;
     return `
       <section class="card plan-card" data-date="${esc(date)}" aria-label="${esc(title)}">
         <div class="row-between"><div class="dash-tile-head">${icon}<div><h2>${esc(title)}</h2><p class="muted plan-date">${esc(d)}</p></div></div>
-          ${list.length ? `<span class="pill num">${done}/${list.length}</span>` : ''}</div>
+          ${own ? `<span class="pill num">${done}/${own}</span>` : ''}</div>
         ${list.length ? `<ul class="plan-list">${list.map(rowHTML).join('')}</ul>` : '<p class="muted">Nada planeado.</p>'}
         <div class="row-between plan-foot"><button type="button" class="add-btn" data-act="plan-new" data-date="${esc(date)}">+ Acrescentar</button>
           ${list.length ? `<button type="button" class="link-btn" data-act="plan-cal" data-date="${esc(date)}">Pôr no Calendário</button>` : ''}</div>
@@ -233,7 +240,7 @@ DB.agenda = (function () {
       if (t.dataset.act === 'plan-new') return edit(null, t.dataset.date, rerender);
       if (t.dataset.act === 'todo-toggle') { await DB.todos.toggle(t.dataset.id); return rerender(); }
       if (t.dataset.act === 'todo-edit') return DB.todos.edit(t.dataset.id, rerender);
-      if (t.dataset.act === 'plan-cal') return DB.cal.open((await dayItems(t.dataset.date)).map(i => calEvent(i, t.dataset.date)), 'plano');
+      if (t.dataset.act === 'plan-cal') return DB.cal.open((await dayItems(t.dataset.date)).filter(i => !i.ext).map(i => calEvent(i, t.dataset.date)), 'plano');
       const it = await store.get(COL, t.dataset.id); if (!it) return;
       if (t.dataset.act === 'plan-toggle') { await store.save(COL, { ...it, done: !it.done }); return rerender(); }
       if (t.dataset.act === 'plan-edit') return edit(it, it.date, rerender);

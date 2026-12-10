@@ -328,3 +328,17 @@ html.t-perola .label-kcal, html.t-perola .stats div, html.t-perola .net-box, htm
 .sync-link[data-state="err"]::after { background: #C65A46; }
 .sync-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--done); }
 .sync-dot.err { background: #C65A46; }
+
+/* Calendários ligados (Google / iPhone) */
+.plan-row.plan-ext { grid-template-columns: 30px minmax(0, 1fr) 40px; }
+.plan-ext-dot { width: 10px; height: 10px; border-radius: 3px; background: var(--k); justify-self: center; }
+html.t-perola .plan-row.plan-ext .plan-main .muted::before { display: none; }
+[data-color="externo"] { --k-soft: #EEF2F8; }
+.cal-link { gap: 14px; }
+.cl-block { display: grid; gap: 8px; justify-items: start; }
+.cl-block > b { font-weight: 500; }
+.cl-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cl-actions .btn { text-decoration: none; display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; }
+.cl-dot { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 8px; }
+.cal-link details summary { cursor: pointer; color: var(--ink); }
+.cal-link details p { margin-top: 6px; }

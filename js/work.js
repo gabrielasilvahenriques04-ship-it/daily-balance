@@ -120,7 +120,9 @@ DB.work = (function () {
   /* Calendário do iPhone: a consulta vira um evento (50 min) com o mesmo identificador,
      para que voltar a adicioná-la atualize o evento em vez de o duplicar */
   const CAL_ICO = '<svg class="cal-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4M12 13v5M9.5 15.5h5"/></svg>';
-  const calEvent = a => ({ uid: 'consulta-' + a.id, title: `Consulta · ${a.client}`, date: a.date, time: a.time || null, minutes: 50 });
+  // no calendário do iPhone/Google só aparecem as iniciais (escolha dela, dez. 2026)
+  const ini = s => String(s || '').trim().split(/\s+/).filter(Boolean).map(p => p[0].toUpperCase() + '.').slice(0, 3).join(' ');
+  const calEvent = a => ({ uid: 'consulta-' + a.id, title: `Consulta · ${ini(a.client)}`, date: a.date, time: a.time || null, minutes: 50 });
 
   function apptHTML(a) {
     return `

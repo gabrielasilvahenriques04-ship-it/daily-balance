@@ -244,5 +244,8 @@ DB.sync = (function () {
     setInterval(() => { if (document.visibilityState === 'visible' && st.ready) run(); }, 60000);
   }
 
-  return { start, render, run, loggedIn };
+  /* Pedido à função do Supabase com o login da app (usado pelos calendários) */
+  const authFetch = async url => fetch(url, { headers: { apikey: cfg().anonKey, Authorization: 'Bearer ' + await token() } });
+
+  return { start, render, run, loggedIn, authFetch };
 })();
