@@ -69,7 +69,7 @@ DB.training = (function () {
     const seg = [['sessoes', 'Sessões'], ['planos', 'Planos'], ['exercicios', 'Exercícios'], ['evolucao', 'Evolução']]
       .map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${l}</button>`).join('');
     const head = `
-      <header class="top"><h1>Treino</h1></header>
+      <header class="top"><h1>Fitness</h1></header>
       <div class="seg seg4" role="group" aria-label="Secções">${seg}</div>
       ${DB.persistent ? '' : '<p class="demo-note">Pré-visualização: os dados não ficam guardados depois de fechar.</p>'}`;
     const body = tab === 'sessoes' ? await sessionsHTML() : tab === 'planos' ? await plansHTML()
