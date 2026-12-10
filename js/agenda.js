@@ -132,13 +132,13 @@ DB.agenda = (function () {
     return out.join('');
   }
 
-  async function edit(it, date, rerender) {
+  async function edit(it, date, rerender, opts = {}) {
     const recipes = [...(await store.all('recipes'))].sort((a, b) => a.name.localeCompare(b.name, 'pt'));
     const rmap = new Map(recipes.map(r => [r.id, r]));
     let recipeId = it ? it.recipeId || null : null;
     let photo = it ? it.photo || null : null;   // foto própria (tirada ou escolhida)
     const shownPhoto = () => photo || (recipeId && rmap.has(recipeId) && okPhoto(rmap.get(recipeId).photo) ? rmap.get(recipeId).photo : null);
-    let k = it ? it.kind : 'refeicao';
+    let k = it ? it.kind : opts.kind || 'refeicao';
     const sh = ui.sheet(`
       <h2 class="sheet-title">${it ? 'Editar' : 'Acrescentar ao plano'}</h2>
       <form id="pl-form" novalidate>
@@ -240,5 +240,5 @@ DB.agenda = (function () {
     }));
   }
 
-  return { cardsHTML, bind, edit };
+  return { cardsHTML, cardHTML, dayItems, bind, edit };
 })();

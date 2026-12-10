@@ -57,18 +57,25 @@ DB.work = (function () {
   };
 
   /* ---------- Render principal ---------- */
-  async function render(el) {
+  // moneyView: ecrã Dinheiro (só as contas); sem moneyView: Work (agenda de consultas)
+  let moneyView = false;
+  async function render(el, opts) {
     view = el;
+    if (opts) moneyView = !!opts.money;
+    if (moneyView) mode = 'contas';
+    else if (mode === 'contas') mode = 'dia';
     await teamMigrate();
     await prepaidMigrate();
-    const seg = [['dia', 'Dia'], ['semana', 'Semana'], ['pendentes', 'Pendentes'], ['contas', 'Contas']]
+    const seg = [['dia', 'Dia'], ['semana', 'Semana'], ['pendentes', 'Pendentes']]
       .map(([k, l]) => `<button type="button" data-act="mode" data-mode="${k}" aria-pressed="${mode === k}">${l}</button>`).join('');
     const body = mode === 'dia' ? await dayHTML() : mode === 'semana' ? await weekHTML() : mode === 'pendentes' ? await pendingHTML()
       : mode === 'pacientes' ? await patientsHTML() : await financeHTML();
-    view.innerHTML = `
+    view.innerHTML = moneyView ? `
+      <header class="top"><p class="weekday">Ganhos, despesas e poupança</p><h1>Dinheiro</h1></header>
+      ${body}` : `
       <header class="top row-between"><div><p class="weekday">Agenda de consultas</p><h1>Work</h1></div>
         <button type="button" class="btn ghost" data-act="mode" data-mode="pacientes" aria-pressed="${mode === 'pacientes'}">Pacientes</button></header>
-      <div class="seg seg4" role="group" aria-label="Vista">${seg}</div>
+      <div class="seg" role="group" aria-label="Vista">${seg}</div>
       ${DB.persistent ? '' : '<p class="demo-note">Pré-visualização: os dados não ficam guardados depois de fechar.</p>'}
       ${body}
       ${mode === 'contas' || mode === 'pacientes' ? '' : '<button type="button" class="btn full" data-act="new">+ Nova consulta</button>'}
@@ -1038,7 +1045,7 @@ DB.work = (function () {
     income.forEach(f => inMap.set(f.cat || 'Outros ganhos', (inMap.get(f.cat || 'Outros ganhos') || 0) + f.amount));
     const inCats = [...inMap.entries()].map(([name, v]) => ({ name, v })).filter(c => c.v > 0).sort((a, b) => b.v - a.v);
     // Despesas por tipo: os 5 maiores + "Outros"
-    const PAL = ['#68002C', '#E098AC', '#7FB0CC', '#8AA563', '#E8C468', '#B9A08F'];
+    const PAL = ['#8DBF8B', '#6E9BE0', '#E59A5B', '#8E7CE0', '#E3A3B5', '#BDB7AE'];
     const byCat = new Map();
     expenses.forEach(e => byCat.set(e.cat || 'Sem tipo', (byCat.get(e.cat || 'Sem tipo') || 0) + e.amount));
     let cats = [...byCat.entries()].map(([name, v]) => ({ name, v })).sort((a, b) => b.v - a.v);
@@ -1122,6 +1129,15 @@ DB.work = (function () {
         <div class="daynav-label"><b class="fin-title">${esc(label.charAt(0).toUpperCase() + label.slice(1))}</b><span class="muted">Ganhos e despesas</span></div>
         <button type="button" class="icon-btn" data-act="m-next" aria-label="Mês seguinte">›</button>
       </div>
+      <section class="card money-hero" aria-label="Resta este mês">
+        <div class="money-left"><span class="muted">${isNow ? 'Resta este mês' : 'Sobrou neste mês'}</span>
+          <b class="num ${bal < 0 ? 'neg' : ''}">${bal < 0 ? '−' : ''}${eur(Math.abs(bal))}</b>
+          <span class="muted num">Ganhos ${eur(gIn)} · gastos ${eur(gOut)}</span></div>
+        <div class="money-right">
+          <div class="stack-bar" role="img" aria-label="Para onde foi o dinheiro">${cats.map(c => `<span style="flex:${c.v};background:${c.color}"></span>`).join('')}${bal > 0 ? `<span class="left" style="flex:${bal}"></span>` : ''}</div>
+          <p class="stack-legend">${cats.map(c => `<span><i style="background:${c.color}"></i>${esc(c.name)} <b class="num">${eur(c.v)}</b></span>`).join('')}${bal > 0 ? `<span><i class="left"></i>Resta <b class="num">${eur(bal)}</b></span>` : ''}</p>
+        </div>
+      </section>
       <dl class="fin-kpis">
         <div class="fin-kpi">${ic('<path d="M12 19V5M6 11l6-6 6 6"/>', 'pink')}<dt>Ganhos (bruto)</dt><dd class="num">${eur(gIn)}</dd></div>
         <div class="fin-kpi">${ic('<path d="M12 5v14M6 13l6 6 6-6"/>', 'blue')}<dt>Despesas</dt><dd class="num">${eur(gOut)}</dd></div>

@@ -5,7 +5,7 @@ root = pathlib.Path(__file__).resolve().parent.parent
 html = (root / 'index.html').read_text(encoding='utf-8')
 fonts = re.search(r'<!--FONTS-->(.*?)<!--/FONTS-->', html, re.S).group(1)
 body = re.search(r'<!--BODY-->(.*?)<!--/BODY-->', html, re.S).group(1)
-css = (root / 'css/styles.css').read_text(encoding='utf-8')
+css = ''.join((root / f).read_text(encoding='utf-8') + '\n' for f in ['css/styles.css', 'css/perola.css'])
 js = ''.join((root / 'js' / f).read_text(encoding='utf-8') + '\n'
              for f in re.findall(r'<script src="js/([\w-]+\.js)"', html))
 out = f'''<title>Daily Balance</title>

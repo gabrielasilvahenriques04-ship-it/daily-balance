@@ -212,3 +212,12 @@
 ## 2026-12-01 — Programar os treinos da semana
 - No separador Treino (Sessões) há o cartão "Treinos da semana" com "+ Programar treinos": escolhe-se o treino (atividade ou plano), os dias (próximos 7), a hora e, se quiser, repetir nas próximas 4, 8 ou 12 semanas.
 - Cada treino programado fica no plano do dia (tipo Treino), por isso aparece sozinho nas caixas do ecrã Hoje, a bordô, e pode ser editado ou apagado como os outros itens.
+
+## Estilo Pérola: a minha vida num sítio só (dez. 2026)
+- Novo visual inspirado num planner de secretária (fotos dela): fundo cinza-pérola, cartões claros, letra Outfit, separadores em pílula no topo (deixa de haver barra em baixo).
+- Funciona no iPhone, iPad e computador: no ecrã largo o Hoje, Calendário, Compras, Self-care e Caderno usam colunas.
+- Separadores: Hoje, Work, Calendário, Compras, Self-care, Fitness (antigo Treino), Caderno, Dinheiro (antigas Contas do Work), Alimentação, Hábitos, Diário, Livros, Tarefas, Estatísticas.
+- Hoje: semana de segunda a domingo com anel de hábitos por dia; cartões Work / Fitness / Self-care com % ; horário do dia; trackers; A seguir (7 dias); Lembretes (ficam até serem marcados); Hábitos; próximos dias.
+- Self-care: rotinas Pele manhã, Pele noite e Cabelo e corpo (passos e dias alteráveis), vistos por dia (coleção selfcare).
+- Caderno: páginas com títulos, negrito, listas e marcador (coleção notes). Lembretes: coleção reminders. IndexedDB v14.
+- Estilo escolhido no fim do Hoje: Pérola (por defeito), Branco ou Creme (localStorage db-tema).
