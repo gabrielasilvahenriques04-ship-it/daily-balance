@@ -81,6 +81,8 @@ DB.store = (function () {
   };
   return {
     use(a) { adapter = a; },
+    /* acesso direto (sem mexer nas datas), usado pela sincronização */
+    raw: () => adapter,
     save: (col, rec) => adapter.put(col, stamp(rec)),
     get: (col, id) => adapter.get(col, id),
     async remove(col, id) {

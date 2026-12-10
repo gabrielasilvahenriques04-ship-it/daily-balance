@@ -79,7 +79,7 @@ DB.work = (function () {
       ${DB.persistent ? '' : '<p class="demo-note">Pré-visualização: os dados não ficam guardados depois de fechar.</p>'}
       ${body}
       ${mode === 'contas' || mode === 'pacientes' ? '' : '<button type="button" class="btn full" data-act="new">+ Nova consulta</button>'}
-      ${mode === 'pendentes' || mode === 'contas' || mode === 'pacientes' ? '' : '<p class="muted lib-hint">Toca numa consulta quando ela acontecer: fica rosa e conta o valor ganho. Os dados das consultas ficam só neste telemóvel.</p>'}`;
+      ${mode === 'pendentes' || mode === 'contas' || mode === 'pacientes' ? '' : '<p class="muted lib-hint">Toca numa consulta quando ela acontecer: fica rosa e conta o valor ganho. Os dados das consultas ficam guardados na tua app.</p>'}`;
     view.onclick = onClick;
   }
   const rerender = () => render(view);

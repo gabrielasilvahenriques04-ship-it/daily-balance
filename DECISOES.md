@@ -221,3 +221,9 @@
 - Self-care: rotinas Pele manhã, Pele noite e Cabelo e corpo (passos e dias alteráveis), vistos por dia (coleção selfcare).
 - Caderno: páginas com títulos, negrito, listas e marcador (coleção notes). Lembretes: coleção reminders. IndexedDB v14.
 - Estilo escolhido no fim do Hoje: Pérola (por defeito), Branco ou Creme (localStorage db-tema).
+
+## Sincronização entre aparelhos (dez. 2026)
+- Ela escolheu sincronização automática de tudo (incluindo consultas e pacientes) entre iPhone, iPad e computador.
+- Conta Supabase dela, servidor na UE; login com email e palavra-passe; Row Level Security (servidor-sync/supabase.sql); registos novos de contas desligados.
+- Os dados continuam em cada aparelho (funciona sem internet). Conflitos: fica a alteração mais recente. O acesso à WHOOP não sincroniza.
+- Ecrã #sincronizar (nuvem no topo). No primeiro aparelho envia tudo; nos outros, "Usar os dados da conta".

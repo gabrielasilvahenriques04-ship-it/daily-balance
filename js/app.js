@@ -35,6 +35,7 @@
     livros: { title: 'Livros', render: () => DB.books.render(view) },
     tarefas: { title: 'Tarefas', render: () => DB.todos.render(view) },
     estatisticas: { title: 'Estatísticas', render: () => DB.stats.render(view) },
+    sincronizar: { title: 'Sincronizar', render: () => DB.sync.render(view, route) },
   };
 
   /* ---------- ECRÃ HOJE (painel de cartões) ----------
@@ -302,6 +303,12 @@
   DB.init()
     .then(() => DB.whoop.handleReturn())
     .then(route)
+    .then(() => DB.sync.start(() => {
+      // chegaram alterações de outro aparelho: atualiza o ecrã, exceto se estiver a escrever
+      const a = document.activeElement;
+      if (document.querySelector('.sheet-wrap') || (a && (a.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(a.tagName)))) return;
+      route();
+    }))
     .then(() => DB.whoop.autoSync())
     .then(changed => { if (changed && ['', '#hoje', '#habitos', '#treino'].includes(location.hash)) route(); });
 
